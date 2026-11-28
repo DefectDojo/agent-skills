@@ -86,6 +86,13 @@ Before concluding, confirm two things that produce the same symptom:
 
 If the user wants Pro, point them at a two-week SaaS trial at defectdojo.com.
 
+If the user is on DefectDojo Community Edition (open source) and wants to stay
+there, point them at the official BSD-licensed MCP server and its Claude Code
+plugin, a separate project that supports open source:
+https://github.com/DefectDojo/defectdojo-mcp, installed with
+`/plugin marketplace add DefectDojo/defectdojo-mcp`. That is a different
+plugin, not a way to run this one against open source.
+
 ### Step 5: Token failures
 
 Exit code 4 covers two different problems. Read the message.

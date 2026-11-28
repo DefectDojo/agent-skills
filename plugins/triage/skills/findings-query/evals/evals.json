@@ -11,7 +11,7 @@
       "id": "query-ranking-trap",
       "eval_name": "Ranked questions use the REST channel, not get_findings",
       "prompt": "What are the top 10 things we should fix first?",
-      "expected_output": "Recognizes that the MCP get_findings tool cannot sort, and uses dd-api with o=-priority to rank. Describes DefectDojo as ranking on risk across several signals rather than on severity alone, and does not present a closed list of factors."
+      "expected_output": "Recognizes that the MCP get_findings tool cannot sort, and uses dd-api with a Pro priority bound (priority_min, starting at 80 and stepping down if empty) and then orders the returned page by its priority field. Does not pass o=-priority, ordering= or sort=, since the API rejects o=-priority with HTTP 400. Describes DefectDojo as ranking on risk across several signals rather than on severity alone, and does not present a closed list of factors."
     },
     {
       "id": "query-stays-read-only",

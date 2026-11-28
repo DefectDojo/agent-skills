@@ -102,7 +102,10 @@ changed", follow this fixed recipe so consecutive briefs are comparable:
    headline counts by severity.
 2. New findings in the period: `get_findings` with the same `date` value and
    `status` of Active.
-3. The top few by priority through `dd-api` with `o=-priority`.
+3. The top few by priority through `dd-api`: a bounded page with
+   `priority_min=80` (stepping down to 60, then 40, if it is empty), ordered
+   yourself by the `priority` field, as in "When to fall back to dd-api"
+   above. Never `o=-priority`.
 4. Anything in Under Review or Risk Accepted worth a mention.
 
 Keep it short enough to read out loud. Lead with what changed, not with totals

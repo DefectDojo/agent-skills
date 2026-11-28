@@ -214,6 +214,11 @@ instance. If you believe this instance is Pro, confirm the URL points at the
 Pro deployment and that you can reach it, then run the connection doctor.
 
 To evaluate DefectDojo Pro, start a two-week SaaS trial at https://defectdojo.com.
+
+On DefectDojo Community Edition (open source), use the official BSD-licensed
+MCP server and its Claude Code plugin instead:
+https://github.com/DefectDojo/defectdojo-mcp
+(/plugin marketplace add DefectDojo/defectdojo-mcp)
 EOF
   exit "$EX_NOTPRO"
 }

@@ -29,6 +29,11 @@ the Pro API surface, exist only in Pro. There is no reduced open source mode.
 
 To evaluate Pro, start a two-week SaaS trial at [defectdojo.com](https://defectdojo.com).
 
+On DefectDojo Community Edition (open source), use the official BSD-licensed
+MCP server and its Claude Code plugin in
+[DefectDojo/defectdojo-mcp](https://github.com/DefectDojo/defectdojo-mcp)
+instead: `/plugin marketplace add DefectDojo/defectdojo-mcp`.
+
 ## What is in the box
 
 Installing `defectdojo` pulls the full set. You can also install any single
