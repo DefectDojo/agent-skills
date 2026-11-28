@@ -7,6 +7,21 @@ released at the same version.
 
 ## [Unreleased]
 
+### Changed
+
+- The open source refusal from `dd-api`, the connection doctor, and the README
+  now point DefectDojo Community Edition users to the official BSD-licensed MCP
+  server and Claude Code plugin in
+  [DefectDojo/defectdojo-mcp](https://github.com/DefectDojo/defectdojo-mcp).
+  The Pro requirement and exit code 5 are unchanged.
+
+### Fixed
+
+- The `findings-query` brief recipe, its ranking eval, and the `dd-api` example
+  in the connect README no longer use `o=-priority`, which the findings API
+  rejects with HTTP 400. They bound with `priority_min` and order the page by
+  its `priority` field instead.
+
 ## [1.0.0]
 
 First release.

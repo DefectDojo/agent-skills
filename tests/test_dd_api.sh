@@ -131,6 +131,8 @@ clear_cache
 expect_exit      "open source instance exits 5"               5 "$DD_API" whoami
 expect_contains  "open source refusal names Pro"              "requires DefectDojo Pro" "$DD_API" whoami
 expect_contains  "open source refusal is explicit"            "not a DefectDojo Pro instance" "$DD_API" get "/api/v2/findings/"
+expect_contains  "open source refusal points to the BSD plugin" "github.com/DefectDojo/defectdojo-mcp" "$DD_API" whoami
+expect_contains  "open source refusal keeps the trial pointer" "two-week SaaS trial" "$DD_API" whoami
 expect_exit      "import is blocked on open source"           5 "$DD_API" import --file "$STUB" --scan-type "Generic Findings Import"
 
 start_stub expired
