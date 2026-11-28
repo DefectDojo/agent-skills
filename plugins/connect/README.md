@@ -21,7 +21,7 @@ Available as a command while the plugin is enabled.
 ```
 dd-api config                    # instance and credential source, never the token
 dd-api whoami                    # verify credentials
-dd-api get "/api/v2/findings/?active=true&o=-priority&limit=10"
+dd-api get "/api/v2/findings/?active=true&priority_min=80&limit=10"
 dd-api close-finding 4711 --note "Fixed in 1.4.2"
 dd-api import --file scan.json --scan-type "Semgrep JSON Report" --auto_create_context true
 ```
