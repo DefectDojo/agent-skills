@@ -58,8 +58,16 @@ dd-api get "/api/v2/findings/?test__engagement__product=5&active=true&o=-priorit
 
 Do not fetch a `priority_min` band and sort it yourself instead: when more
 findings match the band than fit on the page, the page is not the top of the
-list, and the real top findings are missing. Never pass `sort=`: from Pro 3.6.0
+list, and the real top findings are missing. Only `o=` orders. Never pass
+`ordering=`: it is accepted and does nothing, so the page comes back unranked
+but with priorities on it and looks ranked. Never pass `sort=`: from Pro 3.6.0
 an unknown query parameter is refused with HTTP 400.
+
+`o=-priority` needs Pro 3.4.0 or later. On an older Pro it is refused with HTTP
+400 (`dd-api` exit 6). Then say the instance predates priority ordering, fetch
+`active=true&priority_min=<n>&limit=100`, order that page by `priority`
+yourself, and say the list is the top of that page, not necessarily of the
+whole backlog.
 
 Priority is DefectDojo's own ranking. It weighs exploitability, threat
 intelligence, reachability, business context and many more signals. When you
@@ -108,7 +116,8 @@ changed", follow this fixed recipe so consecutive briefs are comparable:
    headline counts by severity.
 2. New findings in the period: `get_findings` with the same `date` value and
    `status` of Active.
-3. The top few by priority through `dd-api` with `o=-priority&limit=5`.
+3. The top few by priority through `dd-api` with
+   `active=true&o=-priority&limit=5`.
 4. Anything in Under Review or Risk Accepted worth a mention.
 
 Keep it short enough to read out loud. Lead with what changed, not with totals

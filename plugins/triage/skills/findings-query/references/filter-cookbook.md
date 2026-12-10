@@ -83,8 +83,9 @@ fix sooner. `o=-priority` orders by it, highest first (Pro 3.4.0 and later).
 
 `o` is also the ordering parameter for other fields (`-` prefix for
 descending), for example `o=-created` or `o=numerical_severity`. `sort=` is not
-a parameter and is refused with HTTP 400. `ordering=` is accepted and does
-nothing.
+a parameter and is refused with HTTP 400. Never use `ordering=`: it is
+accepted and does nothing, so `ordering=-priority` returns an unranked page
+that still carries priorities and looks ranked. Only `o=` orders.
 
 ### Common filters
 

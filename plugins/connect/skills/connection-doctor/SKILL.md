@@ -109,9 +109,14 @@ the response body does, and `dd-api` reads it for you. Read the message.
   and the operation, and say which role level is needed. Suggest performing it
   as a user who has the role rather than escalating the token.
 
-If a 403 carries neither code, something in front of DefectDojo may have
-answered. `dd-api whoami` separates the cases: if it also fails, the token is
-the problem; if it succeeds, the role is.
+A 403 can carry three other codes, and none of them is the token or the
+role: `feature_disabled` (the feature is turned off on the instance),
+`not_licensed` (the licence does not include it) and `locked_by_admin` (an
+administrator locked it). `dd-api` prints DefectDojo's own message for them;
+pass it on, and say a DefectDojo administrator can change it. If a 403 carries
+no code at all, something in front of DefectDojo may have answered. `dd-api
+whoami` checks the token on its own: if it also fails, the token is the
+problem.
 
 ### Step 6: First-time setup
 

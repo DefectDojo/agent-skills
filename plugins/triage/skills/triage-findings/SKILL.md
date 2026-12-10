@@ -76,7 +76,8 @@ dd-api note 4711 "False positive: the ORM call is parameterized. Reviewed via Cl
 ```
 
 `close-finding --note` does the same in one command: it closes, then adds the
-note.
+note. If it exits 8, the finding **is closed** and only the note failed: retry
+the note alone with `dd-api note <id> "..."`, never the close.
 
 Common operations:
 

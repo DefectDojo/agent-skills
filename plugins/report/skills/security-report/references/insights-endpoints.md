@@ -24,10 +24,14 @@ Every action takes the same filter, read from the query string:
 | `product_types` | product type ids; ignored when `products` is given |
 | `tags` | finding tags; a finding matches if it has any of them |
 | `test_types` | test type ids |
+| `include_child_products` | `true` to also count the rollup children of the ids in `products`; no effect without `products` |
+| `test_categories` | test categories |
+| `granularity` | on the `*_over_time` actions: `auto`, `day`, `week` or `month`, while the instance's SLA trends dashboard flag is on. `day` needs a `date_range` of 90 or less |
 
-Nothing else is a filter, and nothing else is refused: an unknown key (for
-example `product`, `start_date`, `end_date`, `quarter`) is dropped silently and
-the result covers the whole instance. An unlisted `date_range` value counts the
+These are the 3.6.0 parameters; the instance's schema (above) is authoritative
+for its version. Nothing else is refused: an unknown key (for example
+`product`, `start_date`, `end_date`, `quarter`) is dropped silently and the
+result covers the whole instance. An unlisted `date_range` value counts the
 past 90 days. Omitting `date_range` counts every finding up to today, which is
 not the same as 90 days. There are no calendar periods: a "quarter" is at best
 the rolling past 90 days.

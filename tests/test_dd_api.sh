@@ -105,6 +105,8 @@ expect_exit      "verify-finding succeeds"                    0 "$DD_API" verify
 expect_exit      "note succeeds"                              0 "$DD_API" note 4711 "checked by tests"
 expect_contains  "close-finding --note posts the note"        "recorded" "$DD_API" close-finding 4711 --note "fixed in 1.2.3"
 expect_not_contains "a refused close writes no note"          "recorded" "$DD_API" close-finding 9999 --note "fixed in 1.2.3"
+expect_exit      "a close whose note fails exits 8"          8 "$DD_API" close-finding 8888 --note "fixed in 1.2.3"
+expect_contains  "a close whose note fails says it is closed" "IS CLOSED" "$DD_API" close-finding 8888 --note "fixed in 1.2.3"
 
 printf '\n== Credential handling ==\n'
 expect_contains  "config reports the token source"            "config.json" "$DD_API" config
@@ -150,6 +152,9 @@ clear_cache
 expect_exit      "403 permission_denied exits 4"              4 "$DD_API" get /api/v2/forbidden/
 expect_contains  "403 permission_denied reads as a role problem" "role does not permit" "$DD_API" get /api/v2/forbidden/
 expect_not_contains "403 permission_denied is not blamed on the token" "rejected the API token" "$DD_API" get /api/v2/forbidden/
+expect_exit      "403 feature_disabled exits 4"               4 "$DD_API" get /api/v2/feature-off/
+expect_contains  "403 feature_disabled prints the detail"     "turned off on this instance" "$DD_API" get /api/v2/feature-off/
+expect_not_contains "403 feature_disabled is not blamed on the role" "role does not permit" "$DD_API" get /api/v2/feature-off/
 expect_exit      "402 exits 6"                                6 "$DD_API" get /api/v2/licence-limit/
 expect_contains  "402 is explained as a licence limit"        "licence" "$DD_API" get /api/v2/licence-limit/
 expect_exit      "429 exits 6"                                6 "$DD_API" get /api/v2/throttled/
@@ -169,6 +174,14 @@ expect_exit      "a failed download exits 6"                  6 "$DD_API" downlo
 if [ -e "$WORK_DIR/notready.pdf" ]; then bad "a failed download leaves no file behind" "found $WORK_DIR/notready.pdf"
 else ok "a failed download leaves no file behind"; fi
 expect_exit      "download without --output is a usage error" 2 "$DD_API" download /api/v2/generated_reports/6/download/
+# perl's alarm stands in for timeout(1), which macOS lacks: a hang exits 142.
+expect_exit      "--output with no value is a usage error, not a hang" 2 perl -e 'alarm 10; exec @ARGV' "$DD_API" download /api/v2/generated_reports/6/download/ --output
+expect_exit      "--note with no value is a usage error, not a hang"   2 perl -e 'alarm 10; exec @ARGV' "$DD_API" close-finding 4711 --note
+printf 'keep me' > "$WORK_DIR/existing.pdf"
+"$DD_API" download /api/v2/generated_reports/7/download/ --output "$WORK_DIR/existing.pdf" 2>/dev/null
+if [ "$(cat "$WORK_DIR/existing.pdf" 2>/dev/null)" = "keep me" ]; then ok "a failed download leaves an existing file untouched"
+else bad "a failed download leaves an existing file untouched" "the file at --output was changed or removed"; fi
+expect_exit      "a missing output directory is a usage error" 2 "$DD_API" download /api/v2/generated_reports/6/download/ --output "$WORK_DIR/no/such/dir/r.pdf"
 
 printf '\n== Multipart bodies ==\n'
 printf '{"bomFormat": "CycloneDX"}' > "$WORK_DIR/sbom.json"

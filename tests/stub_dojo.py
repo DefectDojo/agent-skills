@@ -97,6 +97,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v2/forbidden/":
             return self._send(403, {"detail": "You do not have permission to perform this action.",
                                     "code": "permission_denied"})
+        if path == "/api/v2/feature-off/":
+            return self._send(403, {"detail": "Executive insights are turned off on this instance.",
+                                    "code": "feature_disabled", "feature": "executive_insights"})
         if path == "/api/v2/licence-limit/":
             return self._send(402, {"detail": "The finding limit for this licence has been reached."})
         if path == "/api/v2/throttled/":
@@ -191,6 +194,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"id": 4711, "active": False, "is_mitigated": True})
         if path.endswith("/verify/"):
             return self._send(200, {"id": 4711, "verified": True})
+        if path == "/api/v2/findings/8888/notes/":
+            return self._send(500, {"detail": "note storage unavailable"})
         if path.endswith("/notes/"):
             return self._send(201, {"id": 900, "entry": "recorded"})
 

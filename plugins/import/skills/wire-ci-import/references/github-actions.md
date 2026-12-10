@@ -14,20 +14,33 @@ from ever reaching DefectDojo.
         env:
           DD_URL: ${{ vars.DD_URL }}
           DD_API_TOKEN: ${{ secrets.DD_API_TOKEN }}
+          DD_PRODUCT_TYPE: ${{ vars.DD_PRODUCT_TYPE }}
+          DD_PRODUCT: ${{ github.event.repository.name }}
+          DD_BRANCH: ${{ github.head_ref || github.ref_name }}
+          DD_COMMIT: ${{ github.sha }}
+          DD_BUILD: ${{ github.run_id }}
         run: |
           curl -sS --fail-with-body -X POST "$DD_URL/api/v2/reimport-scan/" \
             -H "Authorization: Token $DD_API_TOKEN" \
             -F "scan_type=Semgrep JSON Report" \
             -F "file=@semgrep.json" \
-            -F "product_type_name=${{ vars.DD_PRODUCT_TYPE }}" \
-            -F "product_name=${{ github.event.repository.name }}" \
+            --form-string "product_type_name=$DD_PRODUCT_TYPE" \
+            --form-string "product_name=$DD_PRODUCT" \
             -F "engagement_name=CI" \
             -F "auto_create_context=true" \
             -F "background_import=true" \
-            -F "branch_tag=${{ github.head_ref || github.ref_name }}" \
-            -F "commit_hash=${{ github.sha }}" \
-            -F "build_id=${{ github.run_id }}"
+            --form-string "branch_tag=$DD_BRANCH" \
+            --form-string "commit_hash=$DD_COMMIT" \
+            --form-string "build_id=$DD_BUILD"
 ```
+
+Every `${{ }}` value goes through `env:` and reaches the script as a shell
+variable. Never write `${{ github.head_ref }}` (or any other value a pull
+request author controls) directly into `run:`: GitHub pastes it into the
+script before the shell runs, so a branch named to contain a command runs that
+command in the step that holds `DD_API_TOKEN`. `--form-string` sends the value
+as-is; with `-F`, curl would read a value starting with `@` or `<` as a file to
+upload.
 
 Set the secret with `gh secret set DD_API_TOKEN`, and `DD_URL` and
 `DD_PRODUCT_TYPE` as repository variables since they are not sensitive.
@@ -58,7 +71,7 @@ upload-to-defectdojo:
         -F "engagement_name=CI" \
         -F "auto_create_context=true" \
         -F "background_import=true" \
-        -F "branch_tag=$CI_COMMIT_REF_NAME" \
+        --form-string "branch_tag=$CI_COMMIT_REF_NAME" \
         -F "commit_hash=$CI_COMMIT_SHA" \
         -F "build_id=$CI_PIPELINE_ID"
 ```
@@ -99,7 +112,7 @@ stage('Upload to DefectDojo') {
           -F "engagement_name=CI" \
           -F "auto_create_context=true" \
           -F "background_import=true" \
-          -F "branch_tag=$BRANCH_NAME" \
+          --form-string "branch_tag=$BRANCH_NAME" \
           -F "commit_hash=$GIT_COMMIT" \
           -F "build_id=$BUILD_NUMBER"
       '''

@@ -27,12 +27,14 @@ credentials.
 | `dd-api` exits 5 on a genuinely Pro instance | URL includes a path, or a gateway is returning its own 404 |
 | Everything worked, now every call is refused with `authentication_failed` | Token revoked, or past an expiry an administrator set. Issue a new one, reconfigure, start a new session |
 | One operation 403s with `permission_denied`, everything else fine | RBAC on that object. Not a connection problem |
+| A 403 with `feature_disabled`, `not_licensed` or `locked_by_admin` | The feature is off, unlicensed, or locked by an administrator. Not the token and not the role |
 | Works in browser, fails here | SSO or proxy in front of the API, or a private certificate authority |
 | Intermittent failures | Load balancer with an idle timeout, or streaming buffered by a proxy |
 
 DefectDojo Pro answers 403, not 401, when it rejects a token, so "403" alone
 says nothing about the cause. The body's `code` does: `authentication_failed`
-for the token, `permission_denied` for the role.
+for the token, `permission_denied` for the role, and `feature_disabled`,
+`not_licensed` or `locked_by_admin` for the instance's own settings.
 
 ## Which tools the plugin gets
 

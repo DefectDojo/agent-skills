@@ -53,7 +53,8 @@ dd-api get "/api/v2/executive_insights/summary/?date_range=90"
 dd-api get "/api/v2/remediation_insights/average_time_to_remediation/?date_range=90&products=5&products=7"
 ```
 
-The insights endpoints accept only these parameters:
+The insights endpoints filter with these parameters (the reference lists a
+few more, for rollups, test categories and chart buckets):
 
 | Parameter | Values |
 |---|---|

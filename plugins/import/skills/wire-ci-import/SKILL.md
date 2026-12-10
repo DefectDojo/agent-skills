@@ -60,9 +60,15 @@ curl -sS --fail-with-body -X POST "$DD_URL/api/v2/reimport-scan/" \
   -F "engagement_name=CI scans" \
   -F "auto_create_context=true" \
   -F "background_import=true" \
-  -F "branch_tag=$BRANCH" \
-  -F "commit_hash=$COMMIT"
+  --form-string "branch_tag=$BRANCH" \
+  --form-string "commit_hash=$COMMIT"
 ```
+
+Branch names come from whoever pushed the branch. Pass them in as environment
+variables, never pasted into the script by the CI system's own templating (in
+GitHub Actions, through `env:`, never `${{ github.head_ref }}` inside `run:`),
+and send them with `--form-string` so curl does not treat a leading `@` or `<`
+as a file.
 
 `product_type_name` is required the first time, when the product does not
 exist yet: without it, DefectDojo refuses to create the product and the first

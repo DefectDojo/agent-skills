@@ -86,7 +86,9 @@ the token is revoked.
 
 ## Requirements
 
-- DefectDojo Pro, with the MCP server enabled by an administrator
+- DefectDojo Pro 3.4.0 or later, with the MCP server enabled by an administrator.
+  The skills rank findings with `o=-priority`, which Pro accepts from 3.4.0, and
+  are written against 3.6.0
 - Claude Code 2.1.143 or newer, so umbrella dependencies enable transitively
 - macOS or Linux, including WSL. Native Windows is not supported yet
 

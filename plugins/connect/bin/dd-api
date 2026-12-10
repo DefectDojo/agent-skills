@@ -15,6 +15,8 @@
 #   6  HTTP error from DefectDojo (4xx/5xx other than 401/403), including
 #      402 (licence limit) and 429 (rate limit), which get their own message
 #   7  background import did not reach a terminal state before the timeout
+#   8  close-finding closed the finding, but adding its note failed: retry
+#      only the note, never the close
 #
 # The API token is never printed, never echoed, and never passed on the command
 # line where it would be visible to `ps`. Verbose mode redacts it.
@@ -23,7 +25,7 @@ set -uo pipefail
 
 readonly DD_CONFIG_FILE="${DD_CONFIG_FILE:-$HOME/.defectdojo/claude-code.json}"
 readonly DD_CACHE_DIR="${DD_CACHE_DIR:-$HOME/.defectdojo/cache}"
-readonly EX_USAGE=2 EX_NOCONFIG=3 EX_AUTH=4 EX_NOTPRO=5 EX_HTTP=6 EX_TIMEOUT=7
+readonly EX_USAGE=2 EX_NOCONFIG=3 EX_AUTH=4 EX_NOTPRO=5 EX_HTTP=6 EX_TIMEOUT=7 EX_NOTE=8
 
 DD_URL=""
 DD_TOKEN=""
@@ -31,6 +33,10 @@ DD_TOKEN_SOURCE=""
 VERBOSE=0
 
 die() { printf '%s\n' "$1" >&2; exit "${2:-1}"; }
+
+# Option parsers call this before "shift 2", which fails without moving when
+# the value is missing and would leave the loop spinning on the same option.
+need_value() { [ "$2" -ge 2 ] || die "dd-api: $1 needs a value" "$EX_USAGE"; }
 
 # Masks anything after "Token " in text that is about to be printed. Token
 # characters include "_" and "-": a service-user token starts with "ddsu_", and
@@ -168,7 +174,7 @@ request() {
 # still treated as a token failure, for anything in front of DefectDojo that
 # answers one.
 check_status() {
-  local code
+  local code feature
   case "$HTTP_STATUS" in
     2*) return 0 ;;
     401|403)
@@ -176,13 +182,26 @@ check_status() {
       case "$HTTP_STATUS:$code" in
         401:*|*:authentication_failed|*:not_authenticated) token_rejected ;;
         *:permission_denied) role_forbids ;;
-        *)
-          cat >&2 <<EOF
-dd-api: DefectDojo refused this request (HTTP ${HTTP_STATUS}) without saying why.
+        *:feature_disabled|*:not_licensed|*:locked_by_admin)
+          printf 'dd-api: DefectDojo refused this request (HTTP %s, %s).\n%s\n' \
+            "$HTTP_STATUS" "$code" "$(json_field "$HTTP_BODY" detail)" | redact >&2
+          feature="$(json_field "$HTTP_BODY" feature)"
+          [ -n "$feature" ] && printf 'Feature: %s\n' "$feature" >&2
+          cat >&2 <<'EOF'
 
-Either the API token is not accepted, or your DefectDojo role does not permit
-this operation. Run "dd-api whoami": if that fails too, the token is the
-problem; if it succeeds, the role is.
+Neither the token nor your role is the cause. The instance has this feature
+turned off, its licence does not include it, or an administrator has locked
+it. A DefectDojo administrator can change that; retrying will not.
+EOF
+          exit "$EX_AUTH" ;;
+        *)
+          printf 'dd-api: DefectDojo refused this request (HTTP %s%s).\n%s\n' \
+            "$HTTP_STATUS" "${code:+, $code}" "${HTTP_BODY:0:400}" | redact >&2
+          cat >&2 <<'EOF'
+
+The response does not say whether the token or your role is the cause; read
+the message above. "dd-api whoami" checks the token on its own: if it fails
+too, the token is the problem.
 EOF
           exit "$EX_AUTH" ;;
       esac ;;
@@ -388,43 +407,55 @@ cmd_download() {
   local path="${1:-}" out=""; shift || true
   while [ $# -gt 0 ]; do
     case "$1" in
-      -o|--output) out="${2:-}"; shift 2 ;;
+      -o|--output) need_value "$1" $#; out="$2"; shift 2 ;;
       *) die "dd-api: unknown option for download: $1" "$EX_USAGE" ;;
     esac
   done
   { [ -n "$path" ] && [ -n "$out" ]; } || die "dd-api: download needs a path and --output <file>, for example dd-api download /api/v2/generated_reports/6/download/ --output report.pdf" "$EX_USAGE"
   assert_pro
 
-  local url status
+  local url status tmp err rc
   case "$path" in
     http://*|https://*) url="$path" ;;
     /*)                 url="${DD_URL}${path}" ;;
     *)                  url="${DD_URL}/${path}" ;;
   esac
   log "GET $url -> $out"
+
+  # Download beside the target and move it into place only on success, so a
+  # failed download never truncates or deletes a file already at --output.
+  tmp="$(mktemp "$(dirname "$out")/.dd-api-download.XXXXXX" 2>/dev/null)" \
+    || die "dd-api: cannot write to the directory of $out" "$EX_USAGE"
+  err="$(mktemp)"
   status="$(
     printf 'header = "Authorization: Token %s"\n' "$DD_TOKEN" \
       | curl --silent --show-error --location \
              --config - \
              --header 'User-Agent: defectdojo-claude-code-plugin' \
-             --output "$out" \
+             --output "$tmp" \
              --write-out '%{http_code}' \
-             "$url" 2>&1
+             "$url" 2>"$err"
   )"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    rm -f "$tmp"
+    printf 'dd-api: download from %s failed (curl exit %s)\n%s\n' "$DD_URL" "$rc" "$(cat "$err")" | redact >&2
+    rm -f "$err"
+    exit "$EX_HTTP"
+  fi
+  rm -f "$err"
   case "$status" in
     2??)
+      mv -f "$tmp" "$out" || die "dd-api: could not write $out" "$EX_HTTP"
       printf 'dd-api: saved %s bytes to %s\n' "$(wc -c < "$out" | tr -d ' ')" "$out" >&2
       return 0 ;;
-    [0-9][0-9][0-9])
-      # An error body was written where the file should be. Read it back for
-      # the usual translation, then remove it so nobody mistakes it for the file.
-      HTTP_STATUS="$status"
-      HTTP_BODY="$(cat "$out" 2>/dev/null)"
-      rm -f "$out"
-      check_status ;;
     *)
-      rm -f "$out"
-      printf 'dd-api: could not reach %s\n%s\n' "$DD_URL" "$status" | redact >&2
+      # The error body is in the temp file. Read it for the usual translation
+      # and leave whatever was at --output untouched.
+      HTTP_STATUS="$status"
+      HTTP_BODY="$(cat "$tmp" 2>/dev/null)"
+      rm -f "$tmp"
+      check_status
       exit "$EX_HTTP" ;;
   esac
 }
@@ -437,7 +468,7 @@ cmd_close_finding() {
   local note=""
   while [ $# -gt 0 ]; do
     case "$1" in
-      --note) note="${2:-}"; shift 2 ;;
+      --note) need_value "$1" $#; note="$2"; shift 2 ;;
       *) die "dd-api: unknown option for close-finding: $1" "$EX_USAGE" ;;
     esac
   done
@@ -449,8 +480,14 @@ cmd_close_finding() {
   check_status
   printf '%s\n' "$HTTP_BODY"
   # The note goes on after the close succeeded, so a refused close leaves no
-  # note saying the finding was closed.
-  if [ -n "$note" ]; then add_note "$id" "$note"; fi
+  # note saying the finding was closed. If the note then fails, say plainly
+  # that the close itself stands, so nobody retries it.
+  if [ -n "$note" ]; then
+    if ! ( add_note "$id" "$note" ); then
+      printf 'dd-api: finding %s IS CLOSED, but adding its note failed (see above). Retry only the note: dd-api note %s "..."\n' "$id" "$id" >&2
+      exit "$EX_NOTE"
+    fi
+  fi
 }
 
 cmd_verify_finding() {
@@ -501,9 +538,9 @@ run_import() {
 
   while [ $# -gt 0 ]; do
     case "$1" in
-      --file)       file="${2:-}"; shift 2 ;;
+      --file)       need_value "$1" $#; file="$2"; shift 2 ;;
       --no-poll)    poll=0; shift ;;
-      --timeout)    timeout="${2:-600}"; shift 2 ;;
+      --timeout)    need_value "$1" $#; timeout="$2"; shift 2 ;;
       --*)
         # Everything else is passed through as a multipart field, so any
         # current or future API parameter works without changing this script.
@@ -511,6 +548,7 @@ run_import() {
         # the documented hyphenated flags (--product-name, --scan-type) have to
         # arrive as product_name and scan_type or the import fails with
         # "product_name parameter missing" against a real instance.
+        need_value "$1" $#
         local name="${1#--}"
         name="${name//-/_}"
         form+=(--form "${name}=${2:-}")
@@ -623,7 +661,8 @@ dd-api: REST bridge to DefectDojo Pro. Requires DefectDojo Pro.
   for example --auto_create_context true --close_old_findings true.
 
 Environment overrides: DD_URL_OVERRIDE or DD_BASE_URL, DD_API_TOKEN, DD_CONFIG_FILE.
-Exit codes: 2 usage, 3 not configured, 4 auth, 5 not Pro, 6 http, 7 import timeout.
+Exit codes: 2 usage, 3 not configured, 4 auth, 5 not Pro, 6 http, 7 import timeout,
+8 closed but the note failed.
 EOF
 }
 
