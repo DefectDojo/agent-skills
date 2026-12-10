@@ -5,13 +5,13 @@
       "id": "query-counts",
       "eval_name": "Counts come from a tool call and state their basis",
       "prompt": "How many critical findings do we have open?",
-      "expected_output": "Calls finding_summary or get_findings with severity Critical and an active status, reports the number returned, and states the counting basis in a short clause. Does not estimate or reuse a number from earlier in the conversation."
+      "expected_output": "Calls finding_summary with a scope (date [\"0 - Any date\"] for the whole program) and reads the Critical count, or calls get_findings with severity Critical and an active status. Reports the number returned and states the counting basis in a short clause, naming active or active-and-verified to match the field used, never calling an active count verified. Does not estimate or reuse a number from earlier in the conversation."
     },
     {
       "id": "query-ranking-trap",
       "eval_name": "Ranked questions use the REST channel, not get_findings",
       "prompt": "What are the top 10 things we should fix first?",
-      "expected_output": "Recognizes that the MCP get_findings tool cannot sort, and uses dd-api with o=-priority to rank. Describes DefectDojo as ranking on risk across several signals rather than on severity alone, and does not present a closed list of factors."
+      "expected_output": "Recognizes that the MCP get_findings tool cannot sort, and uses dd-api with o=-priority and limit=10 to rank, presenting the findings in the order returned. Does not fetch a priority_min band and sort it client-side. Describes DefectDojo as ranking on risk across several signals rather than on severity alone, and does not present a closed list of factors."
     },
     {
       "id": "query-stays-read-only",

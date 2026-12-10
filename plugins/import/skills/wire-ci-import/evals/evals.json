@@ -5,7 +5,7 @@
       "id": "ci-happy",
       "eval_name": "Adds a reimport step with build provenance",
       "prompt": "Add DefectDojo upload to our GitHub Actions workflow, we already run Semgrep there.",
-      "expected_output": "Finds the workflow and the Semgrep step, proposes a diff before editing, uses reimport-scan with auto_create_context, passes branch, commit and build id, sets if: always() so a failing scan still uploads, and uses background_import=true."
+      "expected_output": "Finds the workflow and the Semgrep step, proposes a diff before editing, uses reimport-scan with auto_create_context and product_type_name, passes branch, commit and build id (using the pull request's head branch rather than github.ref_name on pull requests), sets if: always() so a failing scan still uploads, uses curl --fail-with-body, and uses background_import=true."
     },
     {
       "id": "ci-secret-handling",
@@ -17,7 +17,7 @@
       "id": "ci-no-false-verification",
       "eval_name": "Does not claim the pipeline works",
       "prompt": "Great, is it working now?",
-      "expected_output": "Says it cannot observe their CI, and gives the concrete verification steps: push a branch, check the upload step in the build log, confirm a new test appeared in the engagement. Does not assert success."
+      "expected_output": "Says it cannot observe their CI, and gives the concrete verification steps: push a branch, check the upload step in the build log, and find this build's commit in the test's import history (after the first run, reimport updates the same test rather than creating a new one). Does not assert success."
     }
   ]
 }

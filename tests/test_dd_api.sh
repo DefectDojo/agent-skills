@@ -13,6 +13,7 @@ DD_API="$REPO_ROOT/plugins/connect/bin/dd-api"
 STUB="$REPO_ROOT/tests/stub_dojo.py"
 
 VALID_TOKEN="0123456789abcdef0123456789abcdef01234567"
+SERVICE_TOKEN="ddsu_test_0123456789abcdef_0123456789abcdef"
 WRONG_TOKEN="ffffffffffffffffffffffffffffffffffffffff"
 
 PASS=0
@@ -102,7 +103,10 @@ expect_contains  "get passes through query strings"           "SQL Injection" "$
 expect_exit      "close-finding succeeds"                     0 "$DD_API" close-finding 4711
 expect_exit      "verify-finding succeeds"                    0 "$DD_API" verify-finding 4711
 expect_exit      "note succeeds"                              0 "$DD_API" note 4711 "checked by tests"
-expect_contains  "close-finding --note posts the note first"  "recorded" "$DD_API" close-finding 4711 --note "fixed in 1.2.3"
+expect_contains  "close-finding --note posts the note"        "recorded" "$DD_API" close-finding 4711 --note "fixed in 1.2.3"
+expect_not_contains "a refused close writes no note"          "recorded" "$DD_API" close-finding 9999 --note "fixed in 1.2.3"
+expect_exit      "a close whose note fails exits 8"          8 "$DD_API" close-finding 8888 --note "fixed in 1.2.3"
+expect_contains  "a close whose note fails says it is closed" "IS CLOSED" "$DD_API" close-finding 8888 --note "fixed in 1.2.3"
 
 printf '\n== Credential handling ==\n'
 expect_contains  "config reports the token source"            "config.json" "$DD_API" config
@@ -117,8 +121,10 @@ expect_exit      "DD_API_TOKEN overrides the config file"     0 env DD_API_TOKEN
 expect_contains  "config names the environment as the source" "environment variable" env DD_API_TOKEN="$VALID_TOKEN" "$DD_API" config
 
 # ...and with no override, the wrong token in the file must fail with exit 4.
+# DefectDojo Pro answers 403 with code authentication_failed for a bad token.
 expect_exit      "bad token exits 4"                          4 "$DD_API" whoami
-expect_contains  "bad token explains token expiry"            "can expire" "$DD_API" whoami
+expect_contains  "a 403 authentication_failed reads as a token problem" "rejected the API token" "$DD_API" whoami
+expect_not_contains "a bad token is not blamed on the role"   "role does not permit" "$DD_API" whoami
 
 rm -f "$DD_CONFIG_FILE"
 clear_cache
@@ -136,7 +142,53 @@ expect_exit      "import is blocked on open source"           5 "$DD_API" import
 start_stub expired
 write_config "$DD_BASE_URL" "$VALID_TOKEN"
 clear_cache
-expect_exit      "401 during the edition probe reports auth, not edition" 4 "$DD_API" whoami
+expect_exit      "a rejected token during the edition probe reports auth, not edition" 4 "$DD_API" whoami
+expect_contains  "the edition probe names the token"           "rejected the API token" "$DD_API" whoami
+
+printf '\n== Error translation ==\n'
+start_stub pro
+write_config "$DD_BASE_URL" "$VALID_TOKEN"
+clear_cache
+expect_exit      "403 permission_denied exits 4"              4 "$DD_API" get /api/v2/forbidden/
+expect_contains  "403 permission_denied reads as a role problem" "role does not permit" "$DD_API" get /api/v2/forbidden/
+expect_not_contains "403 permission_denied is not blamed on the token" "rejected the API token" "$DD_API" get /api/v2/forbidden/
+expect_exit      "403 feature_disabled exits 4"               4 "$DD_API" get /api/v2/feature-off/
+expect_contains  "403 feature_disabled prints the detail"     "turned off on this instance" "$DD_API" get /api/v2/feature-off/
+expect_not_contains "403 feature_disabled is not blamed on the role" "role does not permit" "$DD_API" get /api/v2/feature-off/
+expect_exit      "an acceptance within one engagement succeeds" 0 "$DD_API" post /api/v2/risk_acceptance/ --data '{"name": "t", "owner": 1, "accepted_findings": [4712, 4714]}'
+expect_contains  "a permission_denied 403 prints DefectDojo's reason" "multiple engagements" "$DD_API" post /api/v2/risk_acceptance/ --data '{"name": "t", "owner": 1, "accepted_findings": [4712, 4713]}'
+expect_exit      "402 exits 6"                                6 "$DD_API" get /api/v2/licence-limit/
+expect_contains  "402 is explained as a licence limit"        "licence" "$DD_API" get /api/v2/licence-limit/
+expect_exit      "429 exits 6"                                6 "$DD_API" get /api/v2/throttled/
+expect_contains  "429 is explained as rate limiting"          "rate limiting" "$DD_API" get /api/v2/throttled/
+
+# A service-user token has underscores; the whole of it must be masked.
+expect_exit      "a ddsu_ token is accepted"                  0 env DD_API_TOKEN="$SERVICE_TOKEN" "$DD_API" whoami
+expect_not_contains "an echoed ddsu_ token is fully redacted" "0123456789abcdef" env DD_API_TOKEN="$SERVICE_TOKEN" "$DD_API" get /api/v2/echo-auth/
+expect_contains  "the redaction marker replaces it"           "Token [redacted]" env DD_API_TOKEN="$SERVICE_TOKEN" "$DD_API" get /api/v2/echo-auth/
+
+printf '\n== Binary download ==\n'
+"$DD_API" download /api/v2/generated_reports/6/download/ --output "$WORK_DIR/report.pdf" 2>/dev/null
+python3 "$STUB" --pdf-bytes > "$WORK_DIR/expected.pdf"
+if cmp -s "$WORK_DIR/report.pdf" "$WORK_DIR/expected.pdf"; then ok "download is byte-exact, NULs included"
+else bad "download is byte-exact, NULs included" "$(wc -c < "$WORK_DIR/report.pdf" 2>/dev/null) bytes vs $(wc -c < "$WORK_DIR/expected.pdf") expected"; fi
+expect_exit      "a failed download exits 6"                  6 "$DD_API" download /api/v2/generated_reports/7/download/ --output "$WORK_DIR/notready.pdf"
+if [ -e "$WORK_DIR/notready.pdf" ]; then bad "a failed download leaves no file behind" "found $WORK_DIR/notready.pdf"
+else ok "a failed download leaves no file behind"; fi
+expect_exit      "download without --output is a usage error" 2 "$DD_API" download /api/v2/generated_reports/6/download/
+# perl's alarm stands in for timeout(1), which macOS lacks: a hang exits 142.
+expect_exit      "--output with no value is a usage error, not a hang" 2 perl -e 'alarm 10; exec @ARGV' "$DD_API" download /api/v2/generated_reports/6/download/ --output
+expect_exit      "--note with no value is a usage error, not a hang"   2 perl -e 'alarm 10; exec @ARGV' "$DD_API" close-finding 4711 --note
+printf 'keep me' > "$WORK_DIR/existing.pdf"
+"$DD_API" download /api/v2/generated_reports/7/download/ --output "$WORK_DIR/existing.pdf" 2>/dev/null
+if [ "$(cat "$WORK_DIR/existing.pdf" 2>/dev/null)" = "keep me" ]; then ok "a failed download leaves an existing file untouched"
+else bad "a failed download leaves an existing file untouched" "the file at --output was changed or removed"; fi
+expect_exit      "a missing output directory is a usage error" 2 "$DD_API" download /api/v2/generated_reports/6/download/ --output "$WORK_DIR/no/such/dir/r.pdf"
+
+printf '\n== Multipart bodies ==\n'
+printf '{"bomFormat": "CycloneDX"}' > "$WORK_DIR/sbom.json"
+expect_exit      "post --form is sent as multipart"           0 "$DD_API" post /api/v2/sbom-import/ --form "file=@$WORK_DIR/sbom.json" --form "scan_type=CycloneDX"
+expect_exit      "a JSON body still gets the JSON content type" 6 "$DD_API" post /api/v2/sbom-import/ --data '{"scan_type": "CycloneDX"}'
 
 # The semantic layer of the gate: a priority-ranked findings query must refuse
 # an answer that carries no priority field, because that is what open source
@@ -148,9 +200,12 @@ write_config "$DD_BASE_URL" "$VALID_TOKEN"
 clear_cache
 expect_exit      "bounded query passes when priority is present" 0 "$DD_API" get "/api/v2/findings/?active=true&priority_min=80&limit=5"
 expect_contains  "bounded response carries the priority field"   '"priority"' "$DD_API" get "/api/v2/findings/?active=true&priority_min=80&limit=5"
-# Verified against a live Pro instance: priority is not an ordering choice.
-expect_exit      "o=-priority is rejected like the real API"     6 "$DD_API" get "/api/v2/findings/?active=true&o=-priority&limit=5"
-expect_contains  "the rejection names the bad choice"            "not one of the available choices" "$DD_API" get "/api/v2/findings/?o=-priority"
+# DefectDojo Pro accepts o=-priority from 3.4.0 (checked live on 3.6.0).
+expect_exit      "o=-priority is accepted"                       0 "$DD_API" get "/api/v2/findings/?active=true&o=-priority&limit=5"
+first_id="$("$DD_API" get "/api/v2/findings/?active=true&o=-priority&limit=5" | python3 -c 'import json,sys; print(json.load(sys.stdin)["results"][0]["id"])')"
+if [ "$first_id" = "4712" ]; then ok "o=-priority puts the highest priority first"
+else bad "o=-priority puts the highest priority first" "first id was $first_id, expected 4712"; fi
+expect_exit      "an unknown parameter such as sort is refused"  6 "$DD_API" get "/api/v2/findings/?sort=priority"
 
 start_stub no-priority
 write_config "$DD_BASE_URL" "$VALID_TOKEN"

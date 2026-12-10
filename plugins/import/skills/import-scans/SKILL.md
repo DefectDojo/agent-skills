@@ -18,8 +18,8 @@ Four things go wrong with scan import, and all four are silent:
 2. **Wrong scan type.** DefectDojo has hundreds of parsers and picks none of
    them by guessing. A wrong type either errors or, worse, parses badly.
 3. **Assuming the import was synchronous.** DefectDojo Pro may process in the
-   background, and the instance setting can force that regardless of what the
-   request asked for. Reporting "done" when processing has not finished produces
+   background: a request that omits `background_import` gets the instance's
+   default. Reporting "done" when processing has not finished produces
    confidently wrong counts.
 4. **Silent context creation.** Auto-created products and engagements are real
    objects in the user's system of record. Creating them without saying so
@@ -33,8 +33,10 @@ Look at the file. `references/scan-types.md` maps common scanner output shapes
 to their exact DefectDojo `scan_type` string, which must match precisely.
 
 If you cannot identify it confidently, ask rather than guess. If DefectDojo
-rejects the type, its error lists the valid choices: read that list and correct
-the value rather than retrying variations.
+rejects the type, the error only says the value "is not a valid choice"; it
+does not list the valid ones. Do not retry variations. Check the spelling
+against the reference, or ask the user for the exact parser name shown in
+their DefectDojo import form.
 
 ### Step 2: Decide import or reimport
 
@@ -51,9 +53,12 @@ alone. Explain that in one sentence when you choose it.
 
 ### Step 3: Establish the context
 
-Findings live under a product, then an engagement, then a test. Ask which
-product unless the user has said. To create the hierarchy on the fly, pass
-`--auto_create_context true` along with the names.
+Findings live under a product type, then a product, then an engagement, then
+a test. Ask which product unless the user has said. To create the hierarchy on
+the fly, pass `--auto_create_context true` along with the names, including
+`--product-type-name`: when the product does not exist yet, DefectDojo refuses
+to create it without one (HTTP 400 "Product ... does not exist and no
+product_type_name provided").
 
 Say explicitly which product and engagement you are creating or writing into
 before you run the import.
@@ -63,6 +68,7 @@ before you run the import.
 ```
 dd-api import --file ./semgrep.json \
   --scan-type "Semgrep JSON Report" \
+  --product-type-name "Web" \
   --product-name "Payments API" \
   --engagement-name "CI scans" \
   --auto_create_context true
@@ -73,18 +79,23 @@ Reimport takes the same shape:
 ```
 dd-api reimport --file ./semgrep.json \
   --scan-type "Semgrep JSON Report" \
+  --product-type-name "Web" \
   --product-name "Payments API" \
   --engagement-name "CI scans" \
   --auto_create_context true
 ```
 
+`--close_old_findings` defaults to true on reimport and false on import. Say
+which applies when you report the result.
+
 Any DefectDojo API parameter can be passed as `--name value`, for example
 `--close_old_findings true`, `--minimum_severity Medium`, `--branch_tag main`,
 `--commit_hash abc123`, `--service checkout`.
 
-`dd-api` handles the synchronous and background cases for you. When DefectDojo
-processes in the background, it polls until the test reaches Processed or
-Failed, up to ten minutes. Use `--no-poll` if the user wants to fire and forget,
+`dd-api` handles the synchronous and background cases for you. A
+`--background_import` value in the request is honoured; without one, the
+instance's default decides. When DefectDojo processes in the background,
+`dd-api` polls until the test reaches Processed or Failed, up to ten minutes. Use `--no-poll` if the user wants to fire and forget,
 and `--timeout <seconds>` for a very large scan.
 
 Never claim the import finished if `dd-api` reported a timeout. That exit means
@@ -99,19 +110,25 @@ change to the backlog that someone may need to explain.
 
 ## SBOM import
 
-SBOM files use a different endpoint with its own status polling:
+SBOM files use a different endpoint, which takes a multipart upload and a
+required `scan_type` of `CycloneDX` or `SPDX`:
 
 ```
-dd-api post /api/v2/sbom-import/ ...
-dd-api get /api/v2/sbom-import/status/<task id>/
+dd-api post /api/v2/sbom-import/ \
+  --form "file=@sbom.json" \
+  --form "scan_type=CycloneDX" \
+  --form "product_name=Payments API" \
+  --form "product_type_name=Web" \
+  --form "auto_create_context=true"
 ```
 
-Read `references/scan-types.md` for the SBOM section before using it.
+Read `references/scan-types.md` for the SBOM section, including when to poll,
+before using it.
 
 ## Rules
 
-- Never invent a `scan_type`. It must come from the reference or from the API's
-  own list of valid choices.
+- Never invent a `scan_type`. It must come from the reference or from the
+  user, who can read the exact name from their DefectDojo import form.
 - Never auto-create a product or engagement without telling the user first.
 - Branch on what the response says about background processing, never on what
   was requested.

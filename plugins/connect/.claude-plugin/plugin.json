@@ -27,7 +27,7 @@
     "dd_api_token": {
       "type": "string",
       "title": "DefectDojo API token",
-      "description": "Your personal API v2 key, found under your user profile in DefectDojo. Stored in your operating system keychain, never shown to the model. All actions run as you, under your existing DefectDojo permissions.",
+      "description": "Your personal API v2 key, found under API v2 Token in your DefectDojo user menu. Claude Code stores it in your operating system keychain, and the plugin copies it to ~/.defectdojo/claude-code.json (owner-only) at session start so its commands can read it. Never shown to the model. All actions run as you, under your existing DefectDojo permissions.",
       "sensitive": true,
       "required": true
     }
