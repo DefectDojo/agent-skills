@@ -155,6 +155,8 @@ expect_not_contains "403 permission_denied is not blamed on the token" "rejected
 expect_exit      "403 feature_disabled exits 4"               4 "$DD_API" get /api/v2/feature-off/
 expect_contains  "403 feature_disabled prints the detail"     "turned off on this instance" "$DD_API" get /api/v2/feature-off/
 expect_not_contains "403 feature_disabled is not blamed on the role" "role does not permit" "$DD_API" get /api/v2/feature-off/
+expect_exit      "an acceptance within one engagement succeeds" 0 "$DD_API" post /api/v2/risk_acceptance/ --data '{"name": "t", "owner": 1, "accepted_findings": [4712, 4714]}'
+expect_contains  "a permission_denied 403 prints DefectDojo's reason" "multiple engagements" "$DD_API" post /api/v2/risk_acceptance/ --data '{"name": "t", "owner": 1, "accepted_findings": [4712, 4713]}'
 expect_exit      "402 exits 6"                                6 "$DD_API" get /api/v2/licence-limit/
 expect_contains  "402 is explained as a licence limit"        "licence" "$DD_API" get /api/v2/licence-limit/
 expect_exit      "429 exits 6"                                6 "$DD_API" get /api/v2/throttled/

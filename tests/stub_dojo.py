@@ -147,6 +147,15 @@ class Handler(BaseHTTPRequestHandler):
         if not self._auth_ok():
             return self._reject_token()
 
+        if path == "/api/v2/risk_acceptance/":
+            # Findings 4712 and 4713 sit in different engagements here, as in
+            # DefectDojo, which refuses a new acceptance that spans engagements.
+            payload = json.loads(body or b"{}")
+            if {4712, 4713} <= set(payload.get("accepted_findings", [])):
+                return self._send(403, {"detail": "You are not permitted to add findings from multiple engagements",
+                                        "code": "permission_denied"})
+            return self._send(201, {"id": 31, "accepted_findings": payload.get("accepted_findings", [])})
+
         if path == "/api/v2/sbom-import/":
             # The SBOM endpoint parses multipart only; a JSON content type is a 415.
             content_type = self.headers.get("Content-Type", "")

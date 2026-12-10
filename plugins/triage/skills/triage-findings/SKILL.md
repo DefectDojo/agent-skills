@@ -60,8 +60,9 @@ back what you are skipping.
 For anything above roughly twenty findings, say plainly that closing, marking
 false positive or out of scope, and reopening run one request per finding and
 will take a moment. Offer to start with the highest priority ones. Risk
-acceptance is the exception: one risk acceptance can take many findings in a
-single request (see `references/status-semantics.md`).
+acceptance is the exception: one risk acceptance takes many findings from the
+same engagement in a single request, so a product-wide acceptance is one
+request per engagement (see `references/status-semantics.md`).
 
 ### Step 5: Execute
 
@@ -89,7 +90,7 @@ Common operations:
 | Out of scope | `dd-api patch /api/v2/findings/<id>/ --data '{"out_of_scope": true, "active": false}'` |
 | Reopen | `dd-api patch /api/v2/findings/<id>/ --data '{"active": true, "is_mitigated": false, "false_p": false, "out_of_scope": false, "risk_accepted": false, "duplicate": false}'` |
 | Add a tag | `dd-api post /api/v2/findings/<id>/tags/ --data '{"tags": ["reviewed-2026-q3"]}'` |
-| Risk accept | a risk acceptance object, one request for many findings: see `references/status-semantics.md` |
+| Risk accept | a risk acceptance object, one request per engagement: see `references/status-semantics.md` |
 | Merge duplicates | `post_merge_action` must be `inactive`: see `references/status-semantics.md` |
 
 A false positive must also clear `verified`: DefectDojo refuses a verified

@@ -28,7 +28,14 @@ Corrections from a claim-by-claim check of every skill against DefectDojo Pro
 - connect: `dd-api post --form` sends multipart. It used to force a JSON content
   type on top, which DefectDojo answers with 415.
 - connect: a service-user (`ddsu_`) token is fully redacted in error output.
-- connect: HTTP 402 (licence limit) and 429 (rate limit) get their own messages.
+- connect: HTTP 402 (licence limit) and 429 (rate limit) get their own messages,
+  and a 403 prints DefectDojo's own reason, including `feature_disabled`,
+  `not_licensed` and `locked_by_admin`, which are neither the token nor the role.
+- connect: new exit code 8: `close-finding --note` closed the finding but adding
+  the note failed. Retry only the note. Callers that branch on exit codes
+  should handle it.
+- connect: a missing option value is a usage error instead of a hang, and a
+  failed `download` leaves any existing file at `--output` untouched.
 - connect: the doctor's MCP toggle symptoms were swapped; the toggle is shown to
   superusers only; the menu item is "API v2 Token"; tokens do not expire unless
   an administrator sets an expiry; the token is also written to
@@ -40,7 +47,8 @@ Corrections from a claim-by-claim check of every skill against DefectDojo Pro
   positive was refused with 400. Notes are written after the state change
   succeeds, including in `dd-api close-finding --note`.
 - triage: risk acceptance uses a risk acceptance object with
-  `accepted_findings`. Simple acceptance is off per product by default, and
+  `accepted_findings`, one per engagement, since DefectDojo refuses a new
+  acceptance whose findings span engagements. Simple acceptance is off per product by default, and
   `findings/accept_risks/` accepts a vulnerability id in every engagement the
   user can edit, so the skill no longer presents it as a per-finding call.
 - triage: merges name `post_merge_action: inactive`; `deleted` would

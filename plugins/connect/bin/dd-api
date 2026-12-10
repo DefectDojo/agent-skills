@@ -235,12 +235,16 @@ EOF
 }
 
 role_forbids() {
+  printf 'dd-api: DefectDojo refused this action for your user (HTTP 403, permission denied).\n%s\n' \
+    "$(json_field "$HTTP_BODY" detail)" | redact >&2
   cat >&2 <<'EOF'
-dd-api: DefectDojo refused this action for your user (HTTP 403, permission denied).
 
-Your token is valid but your DefectDojo role does not permit this operation on
-this object. Ask a DefectDojo administrator for the required product or global
-role, or perform the action as a user who has it.
+Your token is valid. Read DefectDojo's message above first: some refusals
+reported this way are about the request, not your role (for example findings
+from more than one engagement in one risk acceptance, or a product setting).
+Otherwise your DefectDojo role does not permit this operation on this object.
+Ask a DefectDojo administrator for the required product or global role, or
+perform the action as a user who has it.
 EOF
   exit "$EX_AUTH"
 }

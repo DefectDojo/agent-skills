@@ -24,7 +24,7 @@ Every state change carries a note recording why, because an undocumented
 disposition is an audit gap.
 
 Close, false positive, out of scope and reopen are one request per finding, so
-the skill says so before a large run. Risk acceptance and merging take several
-findings in one request.
+the skill says so before a large run. Risk acceptance takes several findings
+from one engagement in one request, and merging several from one product.
 
 Requires DefectDojo Pro and `defectdojo-connect`, which installs automatically.

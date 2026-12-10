@@ -87,8 +87,8 @@ field directly.
 ## Risk acceptance
 
 Use a risk acceptance object. It carries an owner, a reason and an expiry,
-which is what an audit will expect, and one request accepts any number of
-findings:
+which is what an audit will expect. One request accepts many findings, **as long
+as they are all in the same engagement**:
 
 ```
 dd-api post /api/v2/risk_acceptance/ --data '{
@@ -107,6 +107,22 @@ decided the acceptance never expires. A finding can be in only one acceptance,
 so one that is already risk accepted is refused. The accepted findings become
 inactive and risk accepted. The product must allow full risk acceptance, which
 it does by default.
+
+**One acceptance per engagement.** DefectDojo refuses a new acceptance whose
+findings span engagements, with HTTP 403 "You are not permitted to add
+findings from multiple engagements". For findings across a product, group them
+by engagement first: list the product's engagements with `get_engagements`
+(`product_id`), then each engagement's candidates with
+`dd-api get "/api/v2/findings/?test__engagement=<engagement id>&..."`. Then
+create one acceptance per engagement, with the same name, owner, reason and
+expiry. Show the grouping in the change table.
+
+Two 403 refusals here are about the request, not the user's role, even though
+`dd-api` reports them as permission denied: "You are not permitted to add
+findings from multiple engagements" (split by engagement) and "Full risk
+acceptance is not enabled for this product" (a product setting an
+administrator can change). `dd-api` prints DefectDojo's message; read it before
+telling the user they lack a role.
 
 Related endpoints on an individual acceptance: `expire/`, `reinstate/` and
 `download_proof/`.
@@ -164,7 +180,8 @@ simply already recorded elsewhere.
 Closing, false positive, out of scope, under review and reopen are one request
 per finding. Changing fifty findings that way means fifty requests. Tell the
 user before starting a large run, and report progress as you go. A risk
-acceptance object and a merge each take many findings in one request.
+acceptance object takes many findings from one engagement in one request, and
+a merge takes many findings from one product.
 
 ## What survives the next scan
 

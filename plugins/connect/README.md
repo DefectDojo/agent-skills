@@ -33,7 +33,8 @@ dd-api download /api/v2/generated_reports/6/download/ --output report.pdf
 ```
 
 Exit codes are contractual: 2 usage, 3 not configured, 4 authentication or
-permission, 5 not a Pro instance, 6 HTTP error, 7 import timeout.
+permission, 5 not a Pro instance, 6 HTTP error, 7 import timeout, 8
+`close-finding` closed the finding but its note failed (retry only the note).
 
 DefectDojo Pro answers 403 both for a rejected token and for a role that
 forbids the action. `dd-api` reads the `code` in the response body

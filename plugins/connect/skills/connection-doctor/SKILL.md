@@ -107,7 +107,11 @@ the response body does, and `dd-api` reads it for you. Read the message.
 - **Permission denied** (`"code": "permission_denied"`): the token is valid but
   the user's role does not allow that operation on that object. Name the object
   and the operation, and say which role level is needed. Suggest performing it
-  as a user who has the role rather than escalating the token.
+  as a user who has the role rather than escalating the token. Read the message
+  `dd-api` prints first: some refusals with this code are about the request,
+  not the role. "You are not permitted to add findings from multiple
+  engagements" means a risk acceptance mixed engagements (split it), and "Full
+  risk acceptance is not enabled for this product" is a product setting.
 
 A 403 can carry three other codes, and none of them is the token or the
 role: `feature_disabled` (the feature is turned off on the instance),
