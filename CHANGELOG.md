@@ -54,6 +54,22 @@ Corrections from a claim-by-claim check of every skill against DefectDojo Pro
   active, verified, and active and verified counts separately, needs a
   product, engagement or date, and has no severity argument.
   `get_engagements` and `get_tests` take `product_id` and `engagement_id`.
+- import: every import example, in the skill and in all three CI snippets,
+  passes `product_type_name`. Without it, auto-creating a new product is
+  refused with 400, so the first CI run against a new repository failed.
+- import: the SBOM recipe sends multipart with the required `scan_type`
+  (`CycloneDX` or `SPDX`), drops `engagement_name`, which is ignored, polls
+  only when `task_id` is not null, and says the endpoint needs V3 Locations.
+- import: `TFSec Scan` and `Tenable Scan` replace `Tfsec Scan` and
+  `Nessus Scan`. A rejected scan type's error does not list the valid choices,
+  and the skill no longer says it does.
+- import: a request's `background_import` wins over the instance default, and
+  `close_old_findings` defaults to true on reimport and false on import.
+- import: CI snippets: GitLab gets `needs:` and an artifact, Jenkins defines
+  `DD_URL` and a fixed product name instead of `$JOB_NAME`, GitHub uses the
+  pull request's branch instead of `N/merge`, the generic curl shape adds
+  `--fail-with-body`, and verification looks for the build in the existing
+  test's import history instead of for a new test.
 - tests: the stub accepts `o=-priority` and orders by it, as DefectDojo Pro has
   since 3.4.0, and covers the cases above.
 

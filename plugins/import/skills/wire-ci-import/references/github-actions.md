@@ -118,7 +118,7 @@ includes the branch, which would create a new product for every branch.
 **Name the product type.** `product_type_name` is required whenever the
 product does not exist yet: without it, the first run against a new product
 fails with HTTP 400 "Product ... does not exist and no product_type_name
-provided". Later runs ignore it.
+provided".
 
 **Use a service account.** A dedicated DefectDojo user whose token belongs to
 the pipeline, not to a person. A personal token carries one individual's
