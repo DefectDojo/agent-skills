@@ -19,17 +19,24 @@ from ever reaching DefectDojo.
             -H "Authorization: Token $DD_API_TOKEN" \
             -F "scan_type=Semgrep JSON Report" \
             -F "file=@semgrep.json" \
+            -F "product_type_name=${{ vars.DD_PRODUCT_TYPE }}" \
             -F "product_name=${{ github.event.repository.name }}" \
             -F "engagement_name=CI" \
             -F "auto_create_context=true" \
             -F "background_import=true" \
-            -F "branch_tag=${{ github.ref_name }}" \
+            -F "branch_tag=${{ github.head_ref || github.ref_name }}" \
             -F "commit_hash=${{ github.sha }}" \
             -F "build_id=${{ github.run_id }}"
 ```
 
-Set the secret with `gh secret set DD_API_TOKEN`, and `DD_URL` as a repository
-variable since it is not sensitive.
+Set the secret with `gh secret set DD_API_TOKEN`, and `DD_URL` and
+`DD_PRODUCT_TYPE` as repository variables since they are not sensitive.
+
+On a pull request, `github.ref_name` is `<number>/merge`, not the branch name;
+`github.head_ref` is the pull request's branch, and is empty on a push, which
+is why the snippet falls back to `ref_name`. On a pull request `github.sha` is
+the temporary merge commit; use `github.event.pull_request.head.sha` if you
+want the branch's own commit.
 
 ## GitLab CI
 
@@ -37,12 +44,16 @@ variable since it is not sensitive.
 upload-to-defectdojo:
   stage: test
   when: always
+  needs:
+    - job: semgrep          # the job that writes semgrep.json
+      artifacts: true
   script:
     - |
       curl -sS --fail-with-body -X POST "$DD_URL/api/v2/reimport-scan/" \
         -H "Authorization: Token $DD_API_TOKEN" \
         -F "scan_type=Semgrep JSON Report" \
         -F "file=@semgrep.json" \
+        -F "product_type_name=$DD_PRODUCT_TYPE" \
         -F "product_name=$CI_PROJECT_NAME" \
         -F "engagement_name=CI" \
         -F "auto_create_context=true" \
@@ -52,11 +63,29 @@ upload-to-defectdojo:
         -F "build_id=$CI_PIPELINE_ID"
 ```
 
+Each GitLab job runs in a fresh workspace, so this job sees `semgrep.json`
+only if the scan job saves it as an artifact and this job names that job in
+`needs:`. In the scan job:
+
+```yaml
+  artifacts:
+    when: always
+    paths:
+      - semgrep.json
+```
+
 `DD_API_TOKEN` goes in the project's CI/CD variables, masked and protected.
+`DD_URL` and `DD_PRODUCT_TYPE` go there too, as plain variables.
 
 ## Jenkins
 
 ```groovy
+environment {
+  DD_URL          = 'https://your-instance.example.com'
+  DD_PRODUCT_TYPE = 'Web'
+  DD_PRODUCT      = 'payments-api'
+}
+
 stage('Upload to DefectDojo') {
   steps {
     withCredentials([string(credentialsId: 'defectdojo-api-token', variable: 'DD_API_TOKEN')]) {
@@ -65,7 +94,8 @@ stage('Upload to DefectDojo') {
           -H "Authorization: Token $DD_API_TOKEN" \
           -F "scan_type=Semgrep JSON Report" \
           -F "file=@semgrep.json" \
-          -F "product_name=$JOB_NAME" \
+          -F "product_type_name=$DD_PRODUCT_TYPE" \
+          -F "product_name=$DD_PRODUCT" \
           -F "engagement_name=CI" \
           -F "auto_create_context=true" \
           -F "background_import=true" \
@@ -78,10 +108,20 @@ stage('Upload to DefectDojo') {
 }
 ```
 
+The `environment` block goes at the top of the pipeline (or the stage).
+`DD_URL` is not set by Jenkins, so the snippet defines it. The product name is
+fixed rather than taken from `$JOB_NAME`: in a multibranch pipeline `JOB_NAME`
+includes the branch, which would create a new product for every branch.
+
 ## Notes that apply everywhere
 
+**Name the product type.** `product_type_name` is required whenever the
+product does not exist yet: without it, the first run against a new product
+fails with HTTP 400 "Product ... does not exist and no product_type_name
+provided". Later runs ignore it.
+
 **Use a service account.** A dedicated DefectDojo user whose token belongs to
-the pipeline, not to a person. Personal tokens expire and carry one individual's
+the pipeline, not to a person. A personal token carries one individual's
 permissions, so the pipeline breaks when their access changes and nobody
 connects the two events.
 
@@ -105,8 +145,9 @@ already has a naming convention in DefectDojo, follow it instead.
 
 1. Push a branch and let one build run.
 2. Confirm the upload step succeeded in the build log.
-3. Open the engagement in DefectDojo and confirm a new test with findings from
-   that build, with the branch and commit recorded.
+3. Open the engagement in DefectDojo. The first run creates the test; later
+   runs reimport into that same test rather than adding a new one, so check the
+   test's import history for this build's branch and commit.
 
 Running the same import once locally first, through the import-scans skill,
 proves the credentials and creates the context before CI depends on it.

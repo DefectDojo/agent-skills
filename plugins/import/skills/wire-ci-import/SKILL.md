@@ -14,8 +14,8 @@ or quietly rots. Three mistakes cause the rot:
 
 1. **Import instead of reimport.** In CI this compounds on every build: a new
    test per run, findings never closing, a backlog that only grows.
-2. **A personal token in CI.** Personal tokens expire and are tied to one
-   human's account and permissions. When that person's access changes, the
+2. **A personal token in CI.** Personal tokens are tied to one human's account
+   and permissions. When that person's access changes, the
    pipeline breaks in a way nobody connects to the cause.
 3. **A token committed in plain text.** It ends up in the repository, in logs,
    and in every fork.
@@ -51,10 +51,11 @@ in DefectDojo trace back to the exact build.
 The shape of the call, for any CI system:
 
 ```
-curl -sS -X POST "$DD_URL/api/v2/reimport-scan/" \
+curl -sS --fail-with-body -X POST "$DD_URL/api/v2/reimport-scan/" \
   -H "Authorization: Token $DD_API_TOKEN" \
   -F "scan_type=Semgrep JSON Report" \
   -F "file=@semgrep.json" \
+  -F "product_type_name=Web" \
   -F "product_name=Payments API" \
   -F "engagement_name=CI scans" \
   -F "auto_create_context=true" \
@@ -62,6 +63,10 @@ curl -sS -X POST "$DD_URL/api/v2/reimport-scan/" \
   -F "branch_tag=$BRANCH" \
   -F "commit_hash=$COMMIT"
 ```
+
+`product_type_name` is required the first time, when the product does not
+exist yet: without it, DefectDojo refuses to create the product and the first
+run fails with 400. `--fail-with-body` makes a failed upload fail the step.
 
 `background_import=true` is right for CI: the pipeline should not wait for
 DefectDojo to finish processing.
@@ -74,8 +79,9 @@ in a step, and never ask the user to paste it into the conversation.
 
 Recommend a service account rather than a personal token: a dedicated
 DefectDojo user with only the permissions needed to import into the relevant
-products. Personal tokens expire and carry one person's access, which is the
-usual cause of a pipeline that worked for months and then stopped.
+products. A personal token carries one person's access and stops working when
+that access changes or the token is revoked, which is the usual cause of a
+pipeline that worked for months and then stopped.
 
 Also needed: `DD_URL` as a plain variable, which is not secret.
 
@@ -85,8 +91,9 @@ You cannot run their CI from here. Say exactly how the user verifies:
 
 1. Push the branch and let one build run.
 2. Confirm the upload step succeeded in the build log.
-3. Open the engagement in DefectDojo and confirm a new test appeared with
-   findings from that build.
+3. Open the engagement in DefectDojo. The first run creates the test; every
+   later run reimports into that same test, so look for this build's commit in
+   the test's import history rather than for a new test.
 
 Offer to run the same import locally once with `import-scans` so the product and
 engagement exist and the credentials are proven before CI depends on them.

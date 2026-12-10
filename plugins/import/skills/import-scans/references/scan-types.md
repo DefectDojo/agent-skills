@@ -37,13 +37,13 @@ table below covers what turns up most often in a repository.
 | Anchore | `Anchore Engine Scan` |
 | Nuclei | `Nuclei Scan` |
 | Checkov | `Checkov Scan` |
-| tfsec | `Tfsec Scan` |
+| tfsec | `TFSec Scan` |
 | Gitleaks | `Gitleaks Scan` |
 | TruffleHog | `Trufflehog Scan` |
 | Dependency Check | `Dependency Check Scan` |
 | Dependency Track | `Dependency Track Finding Packaging Format (FPF) Export` |
 | SonarQube | `SonarQube Scan` |
-| Nessus | `Nessus Scan` |
+| Nessus, Tenable | `Tenable Scan` |
 | Qualys | `Qualys Scan` |
 | Nmap | `Nmap Scan` |
 | Kubescape | `Kubescape JSON Importer` |
@@ -52,33 +52,44 @@ table below covers what turns up most often in a repository.
 | Anything else, mapped to the generic format | `Generic Findings Import` |
 
 When several products share a family name, the exact string matters. If you are
-not certain, do not guess: submit and read the error, which lists valid choices,
-or ask the user.
+not certain, do not guess: ask the user.
 
-## Validating without importing
+## When DefectDojo rejects the type
 
-If DefectDojo rejects a `scan_type`, the error enumerates the valid values.
-Match against that list rather than trying variations. The list is authoritative
-for the instance and its version, which the table here is not.
+A wrong `scan_type` gets HTTP 400 `"<value>" is not a valid choice.` The error
+does not list the valid values, so trying variations is guesswork. Check the
+string against this table, then ask the user for the exact parser name from
+the scan type list in their DefectDojo import form, which is authoritative for
+the instance and its version.
 
 ## SBOM import
 
-SBOMs use their own endpoint rather than `import-scan`:
+SBOMs use their own endpoint rather than `import-scan`. It takes a multipart
+upload only (a JSON body is refused with 415), and `scan_type` is required:
+`CycloneDX` or `SPDX`.
 
 ```
 dd-api post /api/v2/sbom-import/ \
   --form "file=@sbom.json" \
+  --form "scan_type=CycloneDX" \
   --form "product_name=Payments API" \
-  --form "engagement_name=SBOM"
+  --form "product_type_name=Web" \
+  --form "auto_create_context=true"
 ```
 
-The response carries a task id. Poll it:
+The SBOM lands on the product; there is no engagement. An `engagement_name`
+field is ignored without an error, so do not send one.
+
+When the import runs synchronously, the response has `"task_id": null` and a
+final `status` such as `COMPLETED`: there is nothing to poll. Only when
+`task_id` is set, poll it:
 
 ```
 dd-api get /api/v2/sbom-import/status/<task id>/
 ```
 
-CycloneDX and SPDX are both accepted. A CycloneDX file can alternatively go
+The endpoint needs V3 Locations turned on for the instance. If it is not
+available, say so rather than retrying. A CycloneDX file can alternatively go
 through the normal import path with a CycloneDX scan type; the dedicated
 endpoint is the better route when the SBOM is the point rather than one scan
 among many.
@@ -90,12 +101,12 @@ among many.
 | `auto_create_context` | Creates product, engagement and test as needed |
 | `product_type_name`, `product_name`, `engagement_name`, `test_title` | The context to create or write into |
 | `minimum_severity` | Discards findings below this severity at import |
-| `close_old_findings` | On reimport, closes findings absent from the new scan |
+| `close_old_findings` | Closes findings absent from the new scan. Defaults to true on reimport and false on import |
 | `do_not_reactivate` | Leaves previously closed findings closed |
 | `branch_tag`, `commit_hash`, `build_id` | Build provenance, valuable from CI |
 | `service` | Distinguishes services inside one product |
 | `apply_tags_to_findings` | Applies the import's tags to each finding |
-| `background_import` | Requests background processing; the instance can force it regardless |
+| `background_import` | Background processing when true, synchronous when false. Omitted, the instance's default applies |
 | `deduplication_on_engagement` | Scopes deduplication to the engagement |
 
 ## Import versus reimport
