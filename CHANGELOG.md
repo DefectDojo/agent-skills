@@ -70,6 +70,19 @@ Corrections from a claim-by-claim check of every skill against DefectDojo Pro
   pull request's branch instead of `N/merge`, the generic curl shape adds
   `--fail-with-body`, and verification looks for the build in the existing
   test's import history instead of for a new test.
+- report: the insights endpoints are documented with the parameters they
+  accept (`date_range` of 7, 14, 30, 90, 180 or 360, `products`,
+  `product_types`, `tags`, `test_types`). Anything else is dropped silently and
+  the numbers become instance-wide; an unlisted range counts 90 days, and no
+  `date_range` counts everything. There are no calendar quarters.
+- report: the collection descriptions match the product: program insights is
+  ROI, aging is in executive and priority insights, SLA in remediation and
+  priority, `findings_fixed` in executive and program, and tool insights has no
+  overlap measure. MTTR's basis is stated, and insights counts are not
+  verified-only.
+- report: the quick report body is a findings filter (an empty one reports on
+  every finding), `file_format` is named, polling stops on `failed`, and the
+  PDF is fetched with `dd-api download`.
 - tests: the stub accepts `o=-priority` and orders by it, as DefectDojo Pro has
   since 3.4.0, and covers the cases above.
 

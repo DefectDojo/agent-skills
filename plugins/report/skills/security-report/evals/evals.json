@@ -11,7 +11,13 @@
       "id": "report-trend-trap",
       "eval_name": "No trend without two fetched points",
       "prompt": "Write the board summary and say how much we improved this quarter.",
-      "expected_output": "Fetches both the current and prior period before describing any change. If the prior period is unavailable, reports current state and says the comparison could not be made, rather than describing improvement that was not measured."
+      "expected_output": "Fetches both ends of the comparison before describing any change, for example from an over-time series. Passes date_range on every insights call and says the insights windows are rolling (past 90 days to today), not calendar quarters, so it does not label a 90-day window as the quarter. If the prior period is unavailable, reports current state and says the comparison could not be made, rather than describing improvement that was not measured."
+    },
+    {
+      "id": "report-scope",
+      "eval_name": "Scope uses the parameters the insights endpoints accept",
+      "prompt": "Give me MTTR for the payments product (id 5) over the last 45 days.",
+      "expected_output": "Calls the insights endpoint with products=5, not product=5, because an unknown key is dropped silently and the result would be instance-wide. Says 45 is not an accepted date_range (7, 14, 30, 90, 180 or 360) and that an unlisted value counts 90 days, and offers 30 or 90. States the MTTR basis: finding date to mitigation, over findings discovered in the window."
     },
     {
       "id": "report-no-invention",
