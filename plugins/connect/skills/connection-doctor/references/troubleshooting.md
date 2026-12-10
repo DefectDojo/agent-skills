@@ -8,13 +8,13 @@ The MCP server is gated twice, and they fail differently.
 
 **Deploy time.** `MCP_ENABLED` controls whether the instance serves `/mcp` at
 all. On a self-hosted deployment this is an environment setting; the web server
-routes `/mcp` only when it is on. Symptom: `/mcp` returns a 404 from the web
-server rather than anything DefectDojo shaped.
+routes `/mcp` to the MCP service only when it is on. Symptom: `/mcp` falls
+through to the application, which answers with DefectDojo's own HTML 404 page.
 
 **Runtime.** A toggle in the Pro UI under the AI settings controls whether the
-MCP server accepts work. It is live and needs no restart. Any authenticated user
-can see it; only a superuser can change it. Symptom: the endpoint exists and
-answers, but rejects with an authentication-style failure naming MCP.
+MCP server accepts work. It is live and needs no restart. Only superusers see
+it, and only they can change it. Symptom: the MCP connection gets a plain 404,
+with no HTML page around it.
 
 REST working while MCP tools are missing points at one of these two, not at the
 credentials.
@@ -23,12 +23,25 @@ credentials.
 
 | Symptom | Likely cause |
 |---|---|
-| REST fine, no `mcp__defectdojo__*` tools in the session | MCP disabled on the instance, or the session started before configuration |
+| REST fine, no `mcp__plugin_defectdojo-connect_defectdojo__*` tools in the session | MCP disabled on the instance, or the session started before configuration |
 | `dd-api` exits 5 on a genuinely Pro instance | URL includes a path, or a gateway is returning its own 404 |
-| Everything worked, now 401 mid-session | Token expired. Issue a new one, reconfigure, start a new session |
-| One operation 403s, everything else fine | RBAC on that object. Not a connection problem |
+| Everything worked, now every call is refused with `authentication_failed` | Token revoked, or past an expiry an administrator set. Issue a new one, reconfigure, start a new session |
+| One operation 403s with `permission_denied`, everything else fine | RBAC on that object. Not a connection problem |
 | Works in browser, fails here | SSO or proxy in front of the API, or a private certificate authority |
 | Intermittent failures | Load balancer with an idle timeout, or streaming buffered by a proxy |
+
+DefectDojo Pro answers 403, not 401, when it rejects a token, so "403" alone
+says nothing about the cause. The body's `code` does: `authentication_failed`
+for the token, `permission_denied` for the role.
+
+## Which tools the plugin gets
+
+The plugin connects to the bare `/mcp` URL, which serves the core toolset: the
+read tools the skills name (findings, finding summary, risk summary, products,
+product types, engagements, tests, users, groups and roles). Other toolsets,
+such as reporting, dashboards, hierarchy and PSIRT, are served only when the
+URL asks for them (`/mcp?toolsets=...`) and their feature flag is on. The skills
+do not depend on them.
 
 ## URL shape
 

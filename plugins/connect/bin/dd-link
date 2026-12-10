@@ -27,7 +27,7 @@ dd-link: print a DefectDojo UI link.
   dd-link product <id>
   dd-link engagement <id>
   dd-link test <id>
-  dd-link findings-open [product id]   open findings list, optionally scoped to a product
+  dd-link findings-open [product id]   active findings list, optionally scoped to a product
 
 Prints the URL on stdout. Use it in summaries so findings are one click away.
 EOF
@@ -48,10 +48,13 @@ main() {
     engagement) [ -n "$id" ] || { usage >&2; exit 2; }; printf '%s/engagement/%s\n' "$base" "$id" ;;
     test)       [ -n "$id" ] || { usage >&2; exit 2; }; printf '%s/test/%s\n' "$base" "$id" ;;
     findings-open)
+      # The classic /finding/open?... redirects to the Vue UI and drops the query,
+      # so it opened every active finding. The Vue route carries the scope in
+      # the path instead ("asset" is the route name whatever the UI labels say).
       if [ -n "$id" ]; then
-        printf '%s/finding/open?test__engagement__product=%s\n' "$base" "$id"
+        printf '%s/ui/asset/%s/finding/active/\n' "$base" "$id"
       else
-        printf '%s/finding/open\n' "$base"
+        printf '%s/ui/finding/active/\n' "$base"
       fi ;;
     ""|-h|--help|help) usage ;;
     *) printf 'dd-link: unknown object type: %s\n' "$kind" >&2; usage >&2; exit 2 ;;

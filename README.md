@@ -14,8 +14,11 @@ agent what to do with it.
 ```
 
 On enable you are asked for two things: your DefectDojo Pro instance URL and
-your API v2 key. The key is stored in your operating system keychain. Start a
-new session afterwards so the MCP server connects.
+your API v2 key. Claude Code stores the key in your operating system keychain,
+and at each session start the plugin copies it to
+`~/.defectdojo/claude-code.json` with owner-only permissions so `dd-api` can
+read it ([SECURITY.md](SECURITY.md) has the details). Start a new session
+afterwards so the MCP server connects.
 
 Then ask something like:
 
@@ -45,7 +48,7 @@ plugin; each one pulls in `defectdojo-connect` automatically.
 
 | Skill | Ask it for |
 |---|---|
-| `connection-doctor` | "Is DefectDojo connected?", or any 401, 403, or missing-tool problem |
+| `connection-doctor` | "Is DefectDojo connected?", or any 403, rejected-token, or missing-tool problem |
 | `findings-query` | "How many criticals are open?", "What should we fix first?", "Give me a brief" |
 | `triage-findings` | "Mark these false positive", "Close 4711", "Risk accept these" |
 | `import-scans` | "Get this Semgrep output into Dojo", "Import this SBOM" |
@@ -57,8 +60,8 @@ plugin; each one pulls in `defectdojo-connect` automatically.
 Credentials are entered once and drive two channels.
 
 **MCP.** The plugin points Claude Code at the MCP server built into your
-instance, at `https://your-instance/mcp`. That provides the read tools, named
-`mcp__defectdojo__*`.
+instance, at `https://your-instance/mcp`. That provides the read tools, which
+Claude Code names `mcp__plugin_defectdojo-connect_defectdojo__*`.
 
 **REST.** A command called `dd-api` is available to skills while the plugin is
 enabled, and handles everything the read tools do not cover: status changes,
@@ -77,8 +80,9 @@ DD_BASE_URL=https://your-instance.example.com
 DD_API_TOKEN=<a service account API key>
 ```
 
-Use a dedicated service account, not a personal token. Personal tokens expire
-and carry one person's permissions.
+Use a dedicated service account, not a personal token. A personal token
+carries one person's permissions and stops working when their access changes or
+the token is revoked.
 
 ## Requirements
 

@@ -7,6 +7,35 @@ released at the same version.
 
 ## [Unreleased]
 
+Corrections from a claim-by-claim check of every skill against DefectDojo Pro
+3.6.0, with the failing calls reproduced on a live 3.6.0 instance.
+
+### Fixed
+
+- connect: DefectDojo Pro answers 403, never 401, for a rejected token. `dd-api`
+  now reads the body's `code` to tell a rejected token
+  (`authentication_failed`) from a role that forbids the action
+  (`permission_denied`), and the connection doctor, troubleshooting guide and
+  evals say the same.
+- connect: skills and READMEs name the MCP tools the way Claude Code names a
+  plugin's tools, `mcp__plugin_defectdojo-connect_defectdojo__*`. The old
+  `mcp__defectdojo__*` names never matched.
+- connect: `dd-link findings-open <product>` opens that product's active
+  findings. The old `/finding/open?...` link lost its filter in a redirect and
+  opened every active finding.
+- connect: new `dd-api download <path> --output <file>` saves binary responses
+  byte for byte. `dd-api get` dropped the NUL bytes of a PDF and still exited 0.
+- connect: `dd-api post --form` sends multipart. It used to force a JSON content
+  type on top, which DefectDojo answers with 415.
+- connect: a service-user (`ddsu_`) token is fully redacted in error output.
+- connect: HTTP 402 (licence limit) and 429 (rate limit) get their own messages.
+- connect: the doctor's MCP toggle symptoms were swapped; the toggle is shown to
+  superusers only; the menu item is "API v2 Token"; tokens do not expire unless
+  an administrator sets an expiry; the token is also written to
+  `~/.defectdojo/claude-code.json`.
+- tests: the stub accepts `o=-priority` and orders by it, as DefectDojo Pro has
+  since 3.4.0, and covers the cases above.
+
 ## [1.0.0]
 
 First release.

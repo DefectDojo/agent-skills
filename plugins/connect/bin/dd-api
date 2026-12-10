@@ -9,9 +9,11 @@
 #   0  success
 #   2  usage error (bad arguments)
 #   3  not configured (no URL or token available)
-#   4  authentication rejected (401) or forbidden (403)
+#   4  token rejected, or the user's role forbids the action (401 or 403;
+#      DefectDojo Pro answers 403 for both, told apart by the body's code)
 #   5  instance is not DefectDojo Pro, or the Pro API surface is unreachable
-#   6  HTTP error from DefectDojo (4xx/5xx other than 401/403)
+#   6  HTTP error from DefectDojo (4xx/5xx other than 401/403), including
+#      402 (licence limit) and 429 (rate limit), which get their own message
 #   7  background import did not reach a terminal state before the timeout
 #
 # The API token is never printed, never echoed, and never passed on the command
@@ -29,6 +31,11 @@ DD_TOKEN_SOURCE=""
 VERBOSE=0
 
 die() { printf '%s\n' "$1" >&2; exit "${2:-1}"; }
+
+# Masks anything after "Token " in text that is about to be printed. Token
+# characters include "_" and "-": a service-user token starts with "ddsu_", and
+# a pattern that stopped at the first underscore printed most of it.
+redact() { sed 's/Token [A-Za-z0-9_.~+\/=-]*/Token [redacted]/g'; }
 log() { [ "$VERBOSE" -eq 1 ] && printf 'dd-api: %s\n' "$1" >&2; return 0; }
 
 # --------------------------------------------------------------------------
@@ -36,8 +43,9 @@ log() { [ "$VERBOSE" -eq 1 ] && printf 'dd-api: %s\n' "$1" >&2; return 0; }
 # --------------------------------------------------------------------------
 
 # Resolution order, highest priority first:
-#   1. DD_URL / DD_API_TOKEN environment variables (CI, or users who refuse
-#      any on-disk copy of the credential)
+#   1. environment variables (CI, or users who refuse any on-disk copy of the
+#      credential): DD_API_TOKEN for the token, and DD_URL_OVERRIDE, then
+#      DD_BASE_URL, for the instance URL
 #   2. the config file written by the SessionStart hook from plugin settings
 # Anything else is a hard error pointing at the connection doctor.
 load_config() {
@@ -145,41 +153,77 @@ request() {
 
   if [ -z "$HTTP_STATUS" ]; then
     printf 'dd-api: could not reach %s\n' "$DD_URL" >&2
-    printf '%s\n' "$HTTP_BODY" | sed 's/Token [A-Za-z0-9]*/Token [redacted]/g' >&2
+    printf '%s\n' "$HTTP_BODY" | redact >&2
     exit "$EX_HTTP"
   fi
 }
 
 # Translates HTTP status into the contractual exit codes with guidance that
 # tells the user what to actually do about it.
+#
+# DefectDojo Pro answers 403, not 401, for a missing, wrong, expired or revoked
+# token, the same status it uses for a role that forbids the action. The body's
+# machine-readable code tells the two apart: "authentication_failed" (or
+# "not_authenticated") is the token, "permission_denied" is the role. A 401 is
+# still treated as a token failure, for anything in front of DefectDojo that
+# answers one.
 check_status() {
+  local code
   case "$HTTP_STATUS" in
     2*) return 0 ;;
-    401)
-      cat >&2 <<'EOF'
-dd-api: DefectDojo rejected the API token (HTTP 401).
+    401|403)
+      code="$(json_field "$HTTP_BODY" code)"
+      case "$HTTP_STATUS:$code" in
+        401:*|*:authentication_failed|*:not_authenticated) token_rejected ;;
+        *:permission_denied) role_forbids ;;
+        *)
+          cat >&2 <<EOF
+dd-api: DefectDojo refused this request (HTTP ${HTTP_STATUS}) without saying why.
 
-DefectDojo API tokens can expire. Generate a fresh one from your user profile
-in DefectDojo, then update it with /plugin (configure defectdojo-connect) and
-start a new session. Do not retry with the same token.
+Either the API token is not accepted, or your DefectDojo role does not permit
+this operation. Run "dd-api whoami": if that fails too, the token is the
+problem; if it succeeds, the role is.
 EOF
-      exit "$EX_AUTH" ;;
-    403)
-      cat >&2 <<'EOF'
-dd-api: DefectDojo refused this action for your user (HTTP 403).
+          exit "$EX_AUTH" ;;
+      esac ;;
+    402)
+      printf 'dd-api: DefectDojo refused the request under its licence (HTTP 402).\n%s\n' "${HTTP_BODY:0:400}" | redact >&2
+      printf 'This is a licence or usage limit on the instance, not a problem with the request. A DefectDojo administrator can see the limit and the current usage.\n' >&2
+      exit "$EX_HTTP" ;;
+    429)
+      printf 'dd-api: DefectDojo is rate limiting this user (HTTP 429).\n%s\n' "${HTTP_BODY:0:400}" | redact >&2
+      printf 'Wait before retrying, and slow down: send fewer requests, one at a time.\n' >&2
+      exit "$EX_HTTP" ;;
+    404)
+      printf 'dd-api: not found (HTTP 404): %s\n' "${HTTP_BODY:0:400}" | redact >&2
+      exit "$EX_HTTP" ;;
+    *)
+      printf 'dd-api: DefectDojo returned HTTP %s\n%s\n' "$HTTP_STATUS" "${HTTP_BODY:0:800}" | redact >&2
+      exit "$EX_HTTP" ;;
+  esac
+}
+
+token_rejected() {
+  cat >&2 <<EOF
+dd-api: DefectDojo rejected the API token (HTTP ${HTTP_STATUS}, authentication failed).
+
+The token is wrong, revoked, or past an expiry date your administrator set.
+Copy a current key from "API v2 Token" in your DefectDojo user menu, then
+update it with /plugin (configure defectdojo-connect) and start a new session.
+Do not retry with the same token.
+EOF
+  exit "$EX_AUTH"
+}
+
+role_forbids() {
+  cat >&2 <<'EOF'
+dd-api: DefectDojo refused this action for your user (HTTP 403, permission denied).
 
 Your token is valid but your DefectDojo role does not permit this operation on
 this object. Ask a DefectDojo administrator for the required product or global
 role, or perform the action as a user who has it.
 EOF
-      exit "$EX_AUTH" ;;
-    404)
-      printf 'dd-api: not found (HTTP 404): %s\n' "${HTTP_BODY:0:400}" >&2
-      exit "$EX_HTTP" ;;
-    *)
-      printf 'dd-api: DefectDojo returned HTTP %s\n%s\n' "$HTTP_STATUS" "${HTTP_BODY:0:800}" >&2
-      exit "$EX_HTTP" ;;
-  esac
+  exit "$EX_AUTH"
 }
 
 # --------------------------------------------------------------------------
@@ -314,13 +358,75 @@ cmd_http() {
   local method="$1" path="${2:-}"; shift 2 || true
   [ -n "$path" ] || die "dd-api: $(printf '%s' "$method" | tr '[:upper:]' '[:lower:]') needs a path, for example /api/v2/findings/?limit=5" "$EX_USAGE"
   assert_pro
+  # A body sent with --form/-F is multipart, and curl sets that content type
+  # (with its boundary) itself. Forcing application/json on top of it makes
+  # DefectDojo answer 415, so the JSON header is only added for other bodies.
+  local arg multipart=0
+  for arg in "$@"; do
+    case "$arg" in
+      -F|--form|--form-string|-F?*|--form=*) multipart=1 ;;
+    esac
+  done
   case "$method" in
     GET|DELETE) request "$method" "$path" "$@" ;;
-    *)          request "$method" "$path" --header 'Content-Type: application/json' "$@" ;;
+    *)
+      if [ "$multipart" -eq 1 ]; then
+        request "$method" "$path" "$@"
+      else
+        request "$method" "$path" --header 'Content-Type: application/json' "$@"
+      fi ;;
   esac
   check_status
   [ "$method" = "GET" ] && verify_priority_semantics "$path"
   printf '%s\n' "$HTTP_BODY"
+}
+
+# Binary downloads (a generated PDF report) go straight to a file. The other
+# commands read the body through $(...), which drops NUL bytes, so a PDF fetched
+# with "dd-api get" is silently corrupt.
+cmd_download() {
+  local path="${1:-}" out=""; shift || true
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -o|--output) out="${2:-}"; shift 2 ;;
+      *) die "dd-api: unknown option for download: $1" "$EX_USAGE" ;;
+    esac
+  done
+  { [ -n "$path" ] && [ -n "$out" ]; } || die "dd-api: download needs a path and --output <file>, for example dd-api download /api/v2/generated_reports/6/download/ --output report.pdf" "$EX_USAGE"
+  assert_pro
+
+  local url status
+  case "$path" in
+    http://*|https://*) url="$path" ;;
+    /*)                 url="${DD_URL}${path}" ;;
+    *)                  url="${DD_URL}/${path}" ;;
+  esac
+  log "GET $url -> $out"
+  status="$(
+    printf 'header = "Authorization: Token %s"\n' "$DD_TOKEN" \
+      | curl --silent --show-error --location \
+             --config - \
+             --header 'User-Agent: defectdojo-claude-code-plugin' \
+             --output "$out" \
+             --write-out '%{http_code}' \
+             "$url" 2>&1
+  )"
+  case "$status" in
+    2??)
+      printf 'dd-api: saved %s bytes to %s\n' "$(wc -c < "$out" | tr -d ' ')" "$out" >&2
+      return 0 ;;
+    [0-9][0-9][0-9])
+      # An error body was written where the file should be. Read it back for
+      # the usual translation, then remove it so nobody mistakes it for the file.
+      HTTP_STATUS="$status"
+      HTTP_BODY="$(cat "$out" 2>/dev/null)"
+      rm -f "$out"
+      check_status ;;
+    *)
+      rm -f "$out"
+      printf 'dd-api: could not reach %s\n%s\n' "$DD_URL" "$status" | redact >&2
+      exit "$EX_HTTP" ;;
+  esac
 }
 
 # Finding write helpers. These exist so skills do not have to remember which
@@ -337,10 +443,9 @@ cmd_close_finding() {
   done
   assert_pro
   [ -n "$note" ] && add_note "$id" "$note"
-  # The close action reads is_mitigated straight out of the validated payload,
-  # so an empty body is a server error (KeyError), not a validation error.
-  # Closing means mitigated; the other flags (false_p, out_of_scope, duplicate)
-  # are separate triage outcomes with their own helpers and default to false.
+  # The close action needs is_mitigated in the body. Closing means mitigated;
+  # the other flags (false_p, out_of_scope, duplicate) are separate triage
+  # outcomes and default to false.
   request POST "/api/v2/findings/${id}/close/" --header 'Content-Type: application/json' --data '{"is_mitigated": true}'
   check_status
   printf '%s\n' "$HTTP_BODY"
@@ -383,11 +488,10 @@ cmd_note() {
 # Import and reimport
 # --------------------------------------------------------------------------
 
-# DefectDojo Pro may run an import synchronously or in the background. The
-# request can ask for one or the other, but the instance-wide api_async_import
-# setting can force background mode regardless of what was asked. The response
-# is therefore the only authority: branch on its background_import field, never
-# on what was requested.
+# DefectDojo Pro may run an import synchronously or in the background. A
+# request that sends background_import gets what it asked for; one that omits
+# it gets the instance-wide default. Either way the response is the authority:
+# branch on its background_import field, never on what was requested.
 run_import() {
   local endpoint="$1"; shift
   local file="" poll=1 timeout=600
@@ -498,6 +602,11 @@ dd-api: REST bridge to DefectDojo Pro. Requires DefectDojo Pro.
   dd-api patch <path> [curl args]   PATCH
   dd-api put <path> [curl args]     PUT
   dd-api delete <path> [curl args]  DELETE
+  dd-api download <path> --output <file>   save a binary response (a PDF report) byte for byte
+
+  A post, patch or put sends JSON unless the curl args use --form, which sends
+  multipart instead, for example:
+    dd-api post /api/v2/sbom-import/ --form "file=@sbom.json" --form "scan_type=CycloneDX"
 
   dd-api close-finding <id> [--note "text"]   close a finding, optionally with a note
   dd-api verify-finding <id>                  mark a finding verified
@@ -511,7 +620,7 @@ dd-api: REST bridge to DefectDojo Pro. Requires DefectDojo Pro.
   Any other --name value pair is sent as a form field, so all API parameters work,
   for example --auto_create_context true --close_old_findings true.
 
-Environment overrides: DD_BASE_URL, DD_API_TOKEN, DD_CONFIG_FILE.
+Environment overrides: DD_URL_OVERRIDE or DD_BASE_URL, DD_API_TOKEN, DD_CONFIG_FILE.
 Exit codes: 2 usage, 3 not configured, 4 auth, 5 not Pro, 6 http, 7 import timeout.
 EOF
 }
@@ -535,6 +644,7 @@ main() {
     patch)          cmd_http PATCH "$@" ;;
     put)            cmd_http PUT "$@" ;;
     delete)         cmd_http DELETE "$@" ;;
+    download)       cmd_download "$@" ;;
     close-finding)  cmd_close_finding "$@" ;;
     verify-finding) cmd_verify_finding "$@" ;;
     note)           cmd_note "$@" ;;
