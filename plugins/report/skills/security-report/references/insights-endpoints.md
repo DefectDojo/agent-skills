@@ -26,7 +26,7 @@ Every action takes the same filter, read from the query string:
 | `test_types` | test type ids |
 | `include_child_products` | `true` to also count the rollup children of the ids in `products`; no effect without `products` |
 | `test_categories` | test categories |
-| `granularity` | on the `*_over_time` actions: `auto`, `day`, `week` or `month`, while the instance's SLA trends dashboard flag is on. `day` needs a `date_range` of 90 or less |
+| `granularity` | on the `*_over_time` actions: `auto`, `day`, `week` or `month`, when the SLA trends dashboard is enabled. `day` needs a `date_range` of 90 or less |
 
 These are the 3.6.0 parameters; the instance's schema (above) is authoritative
 for its version. Nothing else is refused: an unknown key (for example
