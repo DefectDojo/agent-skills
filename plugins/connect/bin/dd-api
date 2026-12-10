@@ -442,13 +442,15 @@ cmd_close_finding() {
     esac
   done
   assert_pro
-  [ -n "$note" ] && add_note "$id" "$note"
   # The close action needs is_mitigated in the body. Closing means mitigated;
   # the other flags (false_p, out_of_scope, duplicate) are separate triage
   # outcomes and default to false.
   request POST "/api/v2/findings/${id}/close/" --header 'Content-Type: application/json' --data '{"is_mitigated": true}'
   check_status
   printf '%s\n' "$HTTP_BODY"
+  # The note goes on after the close succeeded, so a refused close leaves no
+  # note saying the finding was closed.
+  if [ -n "$note" ]; then add_note "$id" "$note"; fi
 }
 
 cmd_verify_finding() {

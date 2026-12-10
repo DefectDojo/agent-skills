@@ -103,7 +103,8 @@ expect_contains  "get passes through query strings"           "SQL Injection" "$
 expect_exit      "close-finding succeeds"                     0 "$DD_API" close-finding 4711
 expect_exit      "verify-finding succeeds"                    0 "$DD_API" verify-finding 4711
 expect_exit      "note succeeds"                              0 "$DD_API" note 4711 "checked by tests"
-expect_contains  "close-finding --note posts the note first"  "recorded" "$DD_API" close-finding 4711 --note "fixed in 1.2.3"
+expect_contains  "close-finding --note posts the note"        "recorded" "$DD_API" close-finding 4711 --note "fixed in 1.2.3"
+expect_not_contains "a refused close writes no note"          "recorded" "$DD_API" close-finding 9999 --note "fixed in 1.2.3"
 
 printf '\n== Credential handling ==\n'
 expect_contains  "config reports the token source"            "config.json" "$DD_API" config

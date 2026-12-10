@@ -30,7 +30,7 @@ defines each state, when it is correct, and how each one is set.
 ### Step 1: Gather the candidates
 
 Get the findings under discussion with their current state. Use the MCP tools
-for reads, or `dd-api get` when you need priority ordering. Never work from
+for reads, or `dd-api get` with `o=-priority` when you need priority ordering. Never work from
 memory of an earlier turn: refetch, because state may have changed.
 
 ### Step 2: Establish the reason
@@ -57,19 +57,26 @@ to this table. Silence, a question about the table, or "looks right so far" is
 not approval. If the user approves a subset, execute only that subset and repeat
 back what you are skipping.
 
-For anything above roughly twenty findings, say plainly that DefectDojo has no
-bulk status endpoint, so this runs one request per finding and will take a
-moment. Offer to start with the highest priority ones.
+For anything above roughly twenty findings, say plainly that closing, marking
+false positive or out of scope, and reopening run one request per finding and
+will take a moment. Offer to start with the highest priority ones. Risk
+acceptance is the exception: one risk acceptance can take many findings in a
+single request (see `references/status-semantics.md`).
 
 ### Step 5: Execute
 
-Work through the approved list in order. For each finding, write the note first,
-then the state change, so a partial failure leaves the reason recorded:
+Work through the approved list in order. For each finding, make the state
+change first, then write the note once the change has succeeded. A note written
+before a change that DefectDojo then refuses claims a decision that never took
+effect:
 
 ```
+dd-api patch /api/v2/findings/4711/ --data '{"false_p": true, "active": false, "verified": false}'
 dd-api note 4711 "False positive: the ORM call is parameterized. Reviewed via Claude Code."
-dd-api patch /api/v2/findings/4711/ --data '{"false_p": true, "active": false}'
 ```
+
+`close-finding --note` does the same in one command: it closes, then adds the
+note.
 
 Common operations:
 
@@ -77,11 +84,17 @@ Common operations:
 |---|---|
 | Close as fixed | `dd-api close-finding <id> --note "..."` |
 | Mark verified | `dd-api verify-finding <id>` |
-| False positive | `dd-api patch /api/v2/findings/<id>/ --data '{"false_p": true, "active": false}'` |
+| False positive | `dd-api patch /api/v2/findings/<id>/ --data '{"false_p": true, "active": false, "verified": false}'` |
 | Out of scope | `dd-api patch /api/v2/findings/<id>/ --data '{"out_of_scope": true, "active": false}'` |
-| Reopen | `dd-api patch /api/v2/findings/<id>/ --data '{"active": true, "is_mitigated": false}'` |
+| Reopen | `dd-api patch /api/v2/findings/<id>/ --data '{"active": true, "is_mitigated": false, "false_p": false, "out_of_scope": false, "risk_accepted": false, "duplicate": false}'` |
 | Add a tag | `dd-api post /api/v2/findings/<id>/tags/ --data '{"tags": ["reviewed-2026-q3"]}'` |
-| Risk accept in bulk | see `references/status-semantics.md`, it takes a different shape |
+| Risk accept | a risk acceptance object, one request for many findings: see `references/status-semantics.md` |
+| Merge duplicates | `post_merge_action` must be `inactive`: see `references/status-semantics.md` |
+
+A false positive must also clear `verified`: DefectDojo refuses a verified
+false positive with HTTP 400 "False positive findings cannot be verified."
+Reopening clears every closing flag, because DefectDojo refuses an active
+finding that is still marked duplicate or risk accepted.
 
 Stop the run on the first exit code 4 or 5: those are authentication,
 permission or edition failures that will repeat on every remaining finding.
@@ -107,6 +120,8 @@ underlying issue is still present in the code.
 - Never mark something verified that you have not actually confirmed. Verified
   is a statement about human review, not about a command exiting cleanly.
 - Never delete findings. Deletion is not triage, and this skill does not do it.
+  That includes merging with `post_merge_action` set to `deleted`, which
+  permanently deletes the source findings.
 - If asked to fix the underlying vulnerability in code, say that this skill
   triages findings and does not modify code, then let the user decide how to
   proceed.

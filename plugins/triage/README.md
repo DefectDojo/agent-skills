@@ -11,7 +11,8 @@ Ask about your findings in plain language, then act on them.
 > Give me a security brief for standup.
 
 Counts come from the API and always state their basis. Ranked questions use
-priority ordering, because DefectDojo ranks on risk rather than severity alone.
+priority ordering (`o=-priority`), because DefectDojo ranks on risk rather than
+severity alone.
 
 **`triage-findings`** changes finding state: close, verify, false positive, out
 of scope, risk accept, notes, tags, duplicates.
@@ -22,7 +23,8 @@ It always proposes a change table first and waits for explicit confirmation.
 Every state change carries a note recording why, because an undocumented
 disposition is an audit gap.
 
-DefectDojo has no bulk status endpoint other than risk acceptance, so large runs
-are one request per finding. The skill says so before starting.
+Close, false positive, out of scope and reopen are one request per finding, so
+the skill says so before a large run. Risk acceptance and merging take several
+findings in one request.
 
 Requires DefectDojo Pro and `defectdojo-connect`, which installs automatically.

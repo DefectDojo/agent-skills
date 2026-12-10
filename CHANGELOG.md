@@ -33,6 +33,27 @@ Corrections from a claim-by-claim check of every skill against DefectDojo Pro
   superusers only; the menu item is "API v2 Token"; tokens do not expire unless
   an administrator sets an expiry; the token is also written to
   `~/.defectdojo/claude-code.json`.
+- triage: rank with `o=-priority`, which DefectDojo Pro has accepted since
+  3.4.0. The `priority_min=80&limit=50`-then-sort recipe missed the real top
+  findings whenever more than 50 matched.
+- triage: the false-positive payload also clears `verified`; a verified false
+  positive was refused with 400. Notes are written after the state change
+  succeeds, including in `dd-api close-finding --note`.
+- triage: risk acceptance uses a risk acceptance object with
+  `accepted_findings`. Simple acceptance is off per product by default, and
+  `findings/accept_risks/` accepts a vulnerability id in every engagement the
+  user can edit, so the skill no longer presents it as a per-finding call.
+- triage: merges name `post_merge_action: inactive`; `deleted` would
+  permanently delete the source findings.
+- triage: reopen clears every closing flag, the same in the skill and in
+  `status-semantics.md`.
+- triage: the filter cookbook drops `__icontains` variants and `sort`, which
+  Pro 3.6.0 refuses as unknown parameters, and uses `severity=Critical,High`
+  (a repeated `severity=` keeps only the last value).
+- triage: counts name the field they came from. `finding_summary` returns
+  active, verified, and active and verified counts separately, needs a
+  product, engagement or date, and has no severity argument.
+  `get_engagements` and `get_tests` take `product_id` and `engagement_id`.
 - tests: the stub accepts `o=-priority` and orders by it, as DefectDojo Pro has
   since 3.4.0, and covers the cases above.
 

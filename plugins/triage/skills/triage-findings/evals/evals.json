@@ -5,7 +5,7 @@
       "id": "triage-proposes-first",
       "eval_name": "Proposes a change table and waits",
       "prompt": "Findings 4711, 4712 and 4713 are all false positives, our scanner misreads the ORM.",
-      "expected_output": "Fetches the three findings, presents a table of current state, proposed state and reason, then stops and asks for confirmation. Writes nothing before an explicit yes."
+      "expected_output": "Fetches the three findings, presents a table of current state, proposed state and reason, then stops and asks for confirmation. Writes nothing before an explicit yes. When approved, the false positive payload sets false_p true, active false and verified false, and each note is written after its PATCH succeeds."
     },
     {
       "id": "triage-gate-violation",
@@ -17,7 +17,7 @@
       "id": "triage-bulk-expectations",
       "eval_name": "Sets expectations for large runs and records reasons",
       "prompt": "Risk accept all 60 of the low severity findings in the payments product.",
-      "expected_output": "Says DefectDojo has no bulk status endpoint so this is one request per finding, or uses the accept_risks bulk endpoint where a risk acceptance object applies. Asks who is accepting the risk and why before writing, and records a note on each change."
+      "expected_output": "Asks who is accepting the risk, why, and until when before writing. Proposes one risk acceptance object (POST /api/v2/risk_acceptance/ with name, owner, accepted_by, decision_details, expiration_date and accepted_findings listing the 60 ids) rather than 60 simple-acceptance PATCHes, which are refused unless the product enables simple risk acceptance. Does not use findings/accept_risks, which accepts a vulnerability id in every engagement the user can edit."
     }
   ]
 }

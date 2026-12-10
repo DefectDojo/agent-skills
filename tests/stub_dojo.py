@@ -175,6 +175,9 @@ class Handler(BaseHTTPRequestHandler):
                 "background_import": background,
             })
 
+        if path == "/api/v2/findings/9999/close/":
+            return self._send(403, {"detail": "You do not have permission to perform this action.",
+                                    "code": "permission_denied"})
         if path.endswith("/close/"):
             # The real close view indexes validated_data["is_mitigated"] without a
             # default, so a body that omits it is a 500 in production. Refuse it
